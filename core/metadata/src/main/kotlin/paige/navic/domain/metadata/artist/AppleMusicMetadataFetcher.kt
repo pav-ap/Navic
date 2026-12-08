@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import paige.navic.core.common.util.HtmlUtils
 import paige.navic.core.common.util.Logger
 import paige.navic.core.common.util.TTLLruCache
 
@@ -238,7 +239,7 @@ class AppleMusicMetadataFetcher(
 	private fun extractSimilarArtists(html: String, artistName: String): List<String> {
 		val results = mutableSetOf<String>()
 		SIMILAR_ARTIST_REGEX.findAll(html).forEach { match ->
-			val name = paige.navic.core.common.util.HtmlUtils.unescapeHtml(match.groupValues[1]).trim()
+			val name = HtmlUtils.unescapeHtml(match.groupValues[1]).trim()
 			if (name.isNotBlank() && !name.equals(artistName, ignoreCase = true)) {
 				results.add(name)
 			}

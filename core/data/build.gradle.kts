@@ -15,6 +15,7 @@ android {
 
 dependencies {
 	api(project(":core:database"))
+	api(project(":core:metadata"))
 	api(project(":core:model"))
 	api(project(":core:server"))
 	api(project(":vendor:musikr"))
