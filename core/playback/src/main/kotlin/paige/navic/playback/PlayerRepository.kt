@@ -181,6 +181,9 @@ class PlayerRepository(
 	@Volatile
 	private var isQueueLoading = false
 
+	@Volatile
+	private var isAutoFillingQueue = false
+
 	private fun startImmediate(song: QueueSong): Long {
 		val token = ++queueLoadGeneration
 		isQueueLoading = false
@@ -272,18 +275,47 @@ class PlayerRepository(
 
 	fun checkAndAutoFillQueue() {
 		if (!preferenceManager.autoFillQueue) return
+		if (isAutoFillingQueue) return
 
 		val queue = queueRepository.state.value
 		if (queue.size == 0) return
 		if (isRestoring) return
 
-		val remainingCount = queue.size - queue.displayIndex(uiState.value.currentIndex)
+		val displayIdx = queue.displayIndex(uiState.value.currentIndex)
+
+		if (queue.songAtDisplay(displayIdx)?.id?.startsWith("radio_") == true) return
+
+		val remainingCount = queue.size - displayIdx
 
 		if (remainingCount <= 1) {
+			val token = queueLoadGeneration
+			isAutoFillingQueue = true
+
 			launch {
-				val randomSongs =
-					withContext(Dispatchers.IO) { songRepository.getRandomSongsList(1) }
-				appendQueueSongs(randomSongs, notify = false, isUserAction = false)
+				try {
+					val seedIds = queue.displaySongs()
+						.take(displayIdx + 1)
+						.takeLast(5)
+						.reversed()
+						.map { it.id }
+					val excludeIds = queue.displaySongs().takeLast(200).map { it.id }
+
+					val nextSong = withContext(Dispatchers.IO) {
+						if (seedIds.isNotEmpty()) {
+							songRepository.getRecommendationForSeeds(seedIds, excludeIds)
+						} else {
+							songRepository.getRandomSongsList(1).firstOrNull()
+						}
+					}
+
+					if (token != queueLoadGeneration) return@launch
+
+					if (nextSong != null) {
+						appendQueueSongs(listOf(nextSong), notify = false, isUserAction = false)
+					}
+				} finally {
+					isAutoFillingQueue = false
+				}
 			}
 		}
 	}

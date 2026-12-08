@@ -11,6 +11,7 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import paige.navic.domain.metadata.artist.ArtistMetadataProvider
 import paige.navic.domain.metadata.artist.ArtistMetadataService
+import paige.navic.domain.recommendation.LocalRecommender
 import paige.navic.domain.repository.AlbumRepository
 import paige.navic.domain.repository.ArtistRepository
 import paige.navic.domain.repository.CollectionRepository
@@ -45,6 +46,7 @@ val repositoryModule = module {
 	singleOf(::SearchRepository)
 	singleOf(::ShareRepository)
 	singleOf(::SongRepository)
+	singleOf(::LocalRecommender)
 	singleOf(::LastFmTarget)
 	singleOf(::ListenBrainzTarget)
 	singleOf(::ScrobbleService)

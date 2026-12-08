@@ -231,6 +231,9 @@ interface SongDao {
 	@Query("SELECT songId AS id, title, artistName, artistId, albumTitle, belongsToAlbumId AS albumId, artists, albumArtists, duration, coverArtId, filePath, fileExtension, bitRate, bitDepth, sampleRate, year, playCount, isExternal, explicitStatus, replayGain FROM SongEntity ORDER BY RANDOM() LIMIT :count")
 	suspend fun getRandomSongsList(count: Int): List<QueueSong>
 
+	@Query("SELECT songId AS id, title, artistName, artistId, albumTitle, belongsToAlbumId AS albumId, artists, albumArtists, duration, coverArtId, filePath, fileExtension, bitRate, bitDepth, sampleRate, year, playCount, isExternal, explicitStatus, replayGain FROM SongEntity WHERE songId NOT IN (:excludeIds) ORDER BY RANDOM() LIMIT :count")
+	suspend fun getRandomSongsListExcluding(count: Int, excludeIds: List<String>): List<QueueSong>
+
 	@Query("SELECT * FROM SongEntity WHERE title LIKE '%' || :query || '%' COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun searchSongsPage(query: String, limit: Int, offset: Int): List<SongEntity>
 
@@ -284,4 +287,63 @@ interface SongDao {
 			}
 		}
 	}
+
+	@Query(
+		"""
+		SELECT * FROM SongEntity
+		WHERE (artistId = :artistId OR (artistName IS NOT NULL AND LOWER(artistName) = LOWER(:artistName)))
+		AND songId NOT IN (:excludeIds)
+		ORDER BY RANDOM()
+		LIMIT :limit
+	"""
+	)
+	suspend fun getRecommendationCandidatesByArtist(
+		artistId: String,
+		artistName: String,
+		excludeIds: List<String>,
+		limit: Int = 30
+	): List<SongEntity>
+
+	@Query(
+		"""
+		SELECT * FROM SongEntity
+		WHERE (genre LIKE '%' || :genreKeyword || '%' OR genres LIKE '%' || :genreKeyword || '%')
+		AND songId NOT IN (:excludeIds)
+		ORDER BY RANDOM()
+		LIMIT :limit
+	"""
+	)
+	suspend fun getRecommendationCandidatesByGenre(
+		genreKeyword: String,
+		excludeIds: List<String>,
+		limit: Int = 30
+	): List<SongEntity>
+
+	@Query(
+		"""
+		SELECT DISTINCT ps2.songId
+		FROM PlaylistSongCrossRef ps1
+		JOIN PlaylistSongCrossRef ps2 ON ps1.playlistId = ps2.playlistId
+		WHERE ps1.songId = :songId AND ps2.songId != :songId AND ps2.songId NOT IN (:excludeIds)
+		LIMIT :limit
+	"""
+	)
+	suspend fun getCoOccurringSongIds(
+		songId: String,
+		excludeIds: List<String>,
+		limit: Int = 30
+	): List<String>
+
+	@Query(
+		"""
+		SELECT * FROM SongEntity
+		WHERE songId NOT IN (:excludeIds)
+		ORDER BY RANDOM()
+		LIMIT :limit
+	"""
+	)
+	suspend fun getRecommendationPool(
+		excludeIds: List<String>,
+		limit: Int = 50
+	): List<SongEntity>
 }

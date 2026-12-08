@@ -18,6 +18,7 @@ import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.model.DomainFilter
 import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongListType
+import paige.navic.domain.recommendation.LocalRecommender
 import paige.navic.domain.scrobble.ScrobbleService
 import paige.navic.domain.sync.SyncActionQueue
 import kotlin.random.Random
@@ -28,7 +29,8 @@ class SongRepository(
 	private val dbRepository: DbRepository,
 	private val syncManager: SyncActionQueue,
 	private val sessionManager: SessionManager,
-	private val scrobbleService: ScrobbleService
+	private val scrobbleService: ScrobbleService,
+	private val localRecommender: LocalRecommender = LocalRecommender(songDao)
 ) {
 	fun getAllStarredSongs(): Flow<List<QueueSong>> {
 		return songDao.getAllStarredSongsFlow()
@@ -53,10 +55,6 @@ class SongRepository(
 		runCatching {
 			sessionManager.server?.getSimilarSongs(songId, count).orEmpty()
 		}
-
-	suspend fun getSongsByIds(ids: List<String>) = ids.chunked(500)
-		.flatMap { songDao.getSongsByIds(it) }
-		.map { it.toDomainModel() }
 
 	suspend fun getQueueSongsByIds(ids: List<String>) = ids.chunked(500)
 		.flatMap { songDao.getQueueSongsByIds(it) }
@@ -102,6 +100,12 @@ class SongRepository(
 	suspend fun getRandomSongsList(count: Int): List<QueueSong> {
 		return songDao.getRandomSongsList(count)
 	}
+
+	suspend fun getRecommendationForSeeds(
+		seedIds: List<String>,
+		excludeIds: List<String>,
+		skippedIds: Set<String> = emptySet()
+	): QueueSong? = localRecommender.getRecommendationForSeeds(seedIds, excludeIds, skippedIds)
 
 	private fun getLocalData(
 		listType: DomainSongListType,
