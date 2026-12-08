@@ -97,6 +97,7 @@ fun CollectionDetailScreenSongRow(
 	val playerState by player.uiState.collectAsStateWithLifecycle()
 	val downloadManager = koinInject<DownloadManager>()
 	val unavailableSongs by downloadManager.unavailableSongs.collectAsStateWithLifecycle()
+	val progressBySong by downloadManager.progressBySong.collectAsStateWithLifecycle()
 
 	val isDownloaded = download?.status == DownloadStatus.DOWNLOADED
 	val isDownloadUnavailable = isDownloaded && song.id in unavailableSongs
@@ -250,11 +251,19 @@ fun CollectionDetailScreenSongRow(
 					if (download != null && !isCurrentTrack) {
 						when (download.status) {
 							DownloadStatus.DOWNLOADING -> {
-								CircularProgressIndicator(
-									progress = { download.progress },
-									modifier = Modifier.size(16.dp),
-									strokeWidth = 2.dp
-								)
+								val liveProgress = progressBySong[song.id]?.percent
+								if (liveProgress != null) {
+									CircularProgressIndicator(
+										progress = { liveProgress },
+										modifier = Modifier.size(16.dp),
+										strokeWidth = 2.dp
+									)
+								} else {
+									CircularProgressIndicator(
+										modifier = Modifier.size(16.dp),
+										strokeWidth = 2.dp
+									)
+								}
 								Spacer(Modifier.width(8.dp))
 							}
 

@@ -12,8 +12,6 @@ import android.os.Environment
 import android.os.StatFs
 import android.system.ErrnoException
 import android.system.Os
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.jvm.javaio.copyTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import paige.navic.core.common.util.xxHash32
@@ -21,7 +19,8 @@ import paige.navic.domain.manager.session.account.AccountStore
 import paige.navic.domain.model.settings.DownloadStorage
 import paige.navic.preferences.PreferenceManager
 import java.io.File
-import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.RandomAccessFile
 import java.util.UUID
 import android.os.storage.StorageManager as AndroidStorageManager
 
@@ -258,18 +257,53 @@ class StorageManager(
 		}
 	}
 
-	suspend fun saveFile(path: String, channel: ByteReadChannel, expectedSize: Long? = null) {
+	suspend fun saveFile(
+		path: String,
+		input: InputStream,
+		expectedSize: Long? = null,
+		onProgress: suspend (bytesWritten: Long) -> Unit = {}
+	) {
+		preallocateFile(path, expectedSize)
+		writeRange(path, 0, input, onProgress)
+	}
+
+	suspend fun preallocateFile(path: String, size: Long?) {
 		withContext(dispatcher) {
-			FileOutputStream(path).use { outputStream ->
-				val storageManager = androidStorageManager
+			RandomAccessFile(path, "rw").use { file ->
+				file.setLength(size ?: 0L)
+
 				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
-					expectedSize != null && expectedSize > 0 &&
-					storageManager?.isAllocationSupported(outputStream.fd) == true
+					size != null && size > 0 &&
+					androidStorageManager?.isAllocationSupported(file.fd) == true
 				) {
-					storageManager.allocateBytes(outputStream.fd, expectedSize)
+					androidStorageManager?.allocateBytes(file.fd, size)
 				}
-				channel.copyTo(outputStream)
 			}
+		}
+	}
+
+	suspend fun writeRange(
+		path: String,
+		offset: Long,
+		input: InputStream,
+		onProgress: suspend (bytesWritten: Long) -> Unit = {}
+	): Long = withContext(dispatcher) {
+		RandomAccessFile(path, "rw").use { file ->
+			file.seek(offset)
+
+			val buffer = ByteArray(64 * 1024)
+			var written = 0L
+
+			while (true) {
+				val read = input.read(buffer)
+				if (read == -1) break
+
+				file.write(buffer, 0, read)
+				written += read
+				onProgress(written)
+			}
+
+			written
 		}
 	}
 

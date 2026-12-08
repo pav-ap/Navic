@@ -29,8 +29,8 @@ import paige.navic.domain.cast.CastController
 import paige.navic.domain.cast.LocalMediaServer
 import paige.navic.domain.dlna.DlnaManager
 import paige.navic.domain.download.DownloadProcessor
+import paige.navic.domain.download.DownloadProgress
 import paige.navic.domain.fcast.FCastManager
-import paige.navic.domain.metadata.artist.ArtistMetadataService
 import paige.navic.domain.manager.playback.AudioGainManager
 import paige.navic.domain.manager.playback.EqualizerManager
 import paige.navic.domain.manager.playback.SleepTimerManager
@@ -52,6 +52,7 @@ import paige.navic.domain.manager.ui.LogManager
 import paige.navic.domain.manager.ui.ShareManager
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.media.CoverArtCache
+import paige.navic.domain.metadata.artist.ArtistMetadataService
 import paige.navic.domain.raop.RaopManager
 import paige.navic.domain.server.MultipleMusicProviderFactory
 import paige.navic.domain.server.MusicProviderFactory
@@ -170,6 +171,7 @@ val managerModule = module {
 	singleOf(::CoverArtUploadManager)
 	singleOf(::DownloadManager)
 	single<DownloadState> { get<DownloadManager>() }
+	singleOf(::DownloadProgress)
 	singleOf(::DownloadProcessor)
 	singleOf(::EqualizerManager)
 	singleOf(::FCastManager)

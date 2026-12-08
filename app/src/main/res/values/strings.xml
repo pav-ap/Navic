@@ -4,7 +4,7 @@
   ~ SPDX-License-Identifier: GPL-3.0-only
   -->
 
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
 	<string name="app_name" translatable="false">Navic</string>
 
 	<!-- Titles -->
@@ -606,6 +606,7 @@
 	<string name="info_status_idle">Idle</string>
 	<string name="info_status_calculating">Calculating…</string>
 	<string name="info_status_downloading">Download in progress…</string>
+	<string name="title_downloading_songs">Downloading %1$s</string>
 	<string name="info_status_moving_downloads">Moving downloads…</string>
 	<string name="info_move_downloads">This will move your existing downloads to the new location. Continue?</string>
 	<string name="info_sync_never">Never</string>

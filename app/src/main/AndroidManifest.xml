@@ -107,6 +107,10 @@
 			android:process=":crash"
 			android:theme="@style/Theme.Navic" />
 
+		<receiver
+			android:name=".domain.download.DownloadCancelReceiver"
+			android:exported="false" />
+
 		<service
 			android:name="paige.navic.playback.exoplayer.ExoPlaybackService"
 			android:enabled="true"

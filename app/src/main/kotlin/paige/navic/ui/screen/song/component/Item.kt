@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
@@ -34,6 +36,7 @@ import paige.navic.core.ui.component.MarqueeText
 import paige.navic.core.ui.component.SwipeToDismissBox
 import paige.navic.database.entity.DownloadEntity
 import paige.navic.database.entity.DownloadStatus
+import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.DomainSong
 import paige.navic.icons.Icons
@@ -61,6 +64,8 @@ fun SongListScreenItem(
 	val dismissState = rememberSwipeToDismissBoxState()
 	val scope = rememberCoroutineScope()
 	val preferenceManager = koinInject<PreferenceManager>()
+	val downloadManager = koinInject<DownloadManager>()
+	val progressBySong by downloadManager.progressBySong.collectAsStateWithLifecycle()
 
 	SwipeToDismissBox(
 		modifier = modifier,
@@ -148,11 +153,19 @@ fun SongListScreenItem(
 				if (download != null) {
 					when (download.status) {
 						DownloadStatus.DOWNLOADING -> {
-							CircularProgressIndicator(
-								progress = { download.progress },
-								modifier = Modifier.size(16.dp),
-								strokeWidth = 2.dp
-							)
+							val liveProgress = progressBySong[song.id]?.percent
+							if (liveProgress != null) {
+								CircularProgressIndicator(
+									progress = { liveProgress },
+									modifier = Modifier.size(16.dp),
+									strokeWidth = 2.dp
+								)
+							} else {
+								CircularProgressIndicator(
+									modifier = Modifier.size(16.dp),
+									strokeWidth = 2.dp
+								)
+							}
 						}
 
 						DownloadStatus.DOWNLOADED -> {

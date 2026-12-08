@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -130,6 +131,8 @@ fun SettingsDataStorageScreen() {
 	val downloadDeletionHandler = rememberDownloadDeletionHandler()
 	val isDownloadingLibrary by viewModel.isDownloadingLibrary.collectAsStateWithLifecycle()
 	val libraryDownloadProgress by viewModel.libraryDownloadProgress.collectAsStateWithLifecycle()
+	val downloadingSongs by downloadManager.progressBySong.collectAsStateWithLifecycle()
+	val isDownloading = isDownloadingLibrary || downloadingSongs.isNotEmpty()
 
 	val hasExternalStorage = remember { storageManager.isExternalStorageAvailable() }
 	var pendingDownloadStorage by remember { mutableStateOf<DownloadStorage?>(null) }
@@ -448,7 +451,7 @@ fun SettingsDataStorageScreen() {
 
 						SegmentedListItem(
 							onClick = {
-								if (!isDownloadingLibrary) {
+								if (!isDownloading) {
 									showLibraryDownloadDialog = true
 								}
 							},
@@ -458,13 +461,13 @@ fun SettingsDataStorageScreen() {
 								Column(Modifier.fillMaxWidth()) {
 									Text(
 										text = stringResource(
-											if (isDownloadingLibrary)
+											if (isDownloading)
 												R.string.info_status_downloading
 											else R.string.info_library_download
 										)
 									)
 									AnimatedVisibility(
-										visible = isDownloadingLibrary,
+										visible = isDownloading,
 										enter = fadeIn() + expandVertically(clip = false),
 										exit = fadeOut() + shrinkVertically(clip = false)
 									) {
@@ -516,6 +519,28 @@ fun SettingsDataStorageScreen() {
 													.fillMaxWidth()
 													.padding(top = 4.dp)
 											)
+
+											downloadingSongs.values.take(2).forEach { song ->
+												Text(
+													text = buildString {
+														append(song.label)
+														append(" · ")
+														append(song.bytes.toFileSize())
+														song.totalBytes?.let { total ->
+															append(" / ")
+															append(total.toFileSize())
+															if (song.estimated) append('~')
+														}
+													},
+													style = MaterialTheme.typography.labelSmall,
+													color = MaterialTheme.colorScheme.onSurfaceVariant,
+													maxLines = 1,
+													overflow = TextOverflow.Ellipsis,
+													modifier = Modifier
+														.fillMaxWidth()
+														.padding(top = 4.dp)
+												)
+											}
 										}
 									}
 								}

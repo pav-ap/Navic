@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -42,9 +42,6 @@ interface DownloadDao {
 
 	@Query("DELETE FROM DownloadEntity WHERE status = :status")
 	suspend fun deleteDownloadsByStatus(status: DownloadStatus)
-
-	@Query("UPDATE DownloadEntity SET status = :status, progress = :progress WHERE songId = :songId")
-	suspend fun updateProgress(songId: String, status: DownloadStatus, progress: Float)
 
 	@Query("DELETE FROM DownloadEntity")
 	suspend fun clearAllDownloads()

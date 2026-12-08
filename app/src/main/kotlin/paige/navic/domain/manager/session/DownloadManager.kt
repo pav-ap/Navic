@@ -35,6 +35,8 @@ import paige.navic.database.dao.DownloadDao
 import paige.navic.database.dao.SongDao
 import paige.navic.database.entity.DownloadEntity
 import paige.navic.database.entity.DownloadStatus
+import paige.navic.domain.download.DownloadProgress
+import paige.navic.domain.download.DownloadingSong
 import paige.navic.domain.manager.runtime.NotificationIds
 import paige.navic.domain.manager.runtime.NotificationManager
 import paige.navic.domain.manager.runtime.StorageManager
@@ -54,12 +56,14 @@ class DownloadManager(
 	private val notificationManager: NotificationManager,
 	private val sessionManager: SessionManager,
 	private val preferenceManager: PreferenceManager,
+	private val downloadProgress: DownloadProgress,
 	context: Context
 ) : DownloadState {
 	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 	private val workManager = WorkManager.getInstance(context)
 
 	val allDownloads = downloadDao.getAllDownloads().map { it.toImmutableList() }
+	val progressBySong: StateFlow<Map<String, DownloadingSong>> = downloadProgress.progress
 	val downloadCount = downloadDao.getDownloadsCount()
 	val downloadSize = downloadDao.getDownloadedFilePathsFlow().map { paths ->
 		paths.sumOf { storageManager.getFileSize(it) }
@@ -301,7 +305,8 @@ class DownloadManager(
 
 	fun getCollectionDownloadStatus(songIds: List<String>): Flow<DownloadStatus> {
 		if (songIds.isEmpty()) return flowOf(DownloadStatus.NOT_DOWNLOADED)
-		return downloadDao.getDownloadsForSongsFlow(songIds).map { collectionDownloads ->
+		val distinctIds = songIds.distinct()
+		return downloadDao.getDownloadsForSongsFlow(distinctIds).map { collectionDownloads ->
 			when {
 				collectionDownloads.isEmpty() -> DownloadStatus.NOT_DOWNLOADED
 				collectionDownloads.any {
@@ -311,7 +316,7 @@ class DownloadManager(
 				collectionDownloads.any { it.status == DownloadStatus.FAILED } ->
 					DownloadStatus.FAILED
 
-				(collectionDownloads.size == songIds.size &&
+				(collectionDownloads.size == distinctIds.size &&
 					collectionDownloads.all { it.status == DownloadStatus.DOWNLOADED })
 					-> DownloadStatus.DOWNLOADED
 
