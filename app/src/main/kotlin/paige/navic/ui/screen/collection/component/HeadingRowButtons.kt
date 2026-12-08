@@ -1,13 +1,12 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.collection.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,39 +15,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
 import paige.navic.database.entity.DownloadStatus
+import paige.navic.designsystem.theme.defaultFont
 import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.DomainSongCollection
-import paige.navic.playback.PlayerRepository
-import paige.navic.ui.component.dialog.DeleteDownloadTarget
-import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.Play
-import paige.navic.icons.outlined.Close
-import paige.navic.icons.outlined.Delete
-import paige.navic.icons.outlined.Download
-import paige.navic.icons.outlined.DownloadOff
 import paige.navic.icons.outlined.Shuffle
-import paige.navic.designsystem.theme.defaultFont
+import paige.navic.playback.PlayerRepository
+import paige.navic.ui.component.common.DownloadActionIcon
+import paige.navic.ui.component.dialog.DeleteDownloadTarget
+import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
 
 @Composable
 fun CollectionDetailScreenHeadingRowButtons(
@@ -182,49 +176,10 @@ fun CollectionDetailScreenHeadingRowButtons(
 					(downloadStatus == DownloadStatus.DOWNLOADED || downloadStatus == DownloadStatus.DOWNLOADING),
 				contentPadding = PaddingValues(0.dp)
 			) {
-				when (downloadStatus) {
-					DownloadStatus.DOWNLOADING -> {
-						Box(contentAlignment = Alignment.Center) {
-							CircularProgressIndicator(
-								modifier = Modifier.size(24.dp),
-								strokeWidth = 2.dp,
-								color = MaterialTheme.colorScheme.primary
-							)
-							Icon(
-								imageVector = Icons.Outlined.Close,
-								contentDescription = "Cancel",
-								modifier = Modifier.size(12.dp),
-								tint = MaterialTheme.colorScheme.primary
-							)
-						}
-					}
-
-					DownloadStatus.DOWNLOADED -> {
-						Icon(
-							imageVector = Icons.Outlined.Delete,
-							contentDescription = stringResource(R.string.action_delete_download),
-							modifier = Modifier.size(24.dp),
-							tint = MaterialTheme.colorScheme.primary
-						)
-					}
-
-					DownloadStatus.FAILED -> {
-						Icon(
-							imageVector = Icons.Outlined.DownloadOff,
-							contentDescription = stringResource(R.string.info_download_failed),
-							modifier = Modifier.size(24.dp),
-							tint = MaterialTheme.colorScheme.error
-						)
-					}
-
-					else -> {
-						Icon(
-							imageVector = Icons.Outlined.Download,
-							contentDescription = null,
-							modifier = Modifier.size(24.dp)
-						)
-					}
-				}
+				DownloadActionIcon(
+					status = downloadStatus,
+					cancelDescription = stringResource(R.string.action_cancel)
+				)
 			}
 		}
 	}

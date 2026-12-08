@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,12 +52,9 @@ import paige.navic.domain.model.settings.DownloadDeletionType
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.Play
 import paige.navic.icons.filled.Star
-import paige.navic.icons.outlined.Close
-import paige.navic.icons.outlined.Delete
-import paige.navic.icons.outlined.Download
-import paige.navic.icons.outlined.DownloadOff
 import paige.navic.icons.outlined.Shuffle
 import paige.navic.playback.PlayerRepository
+import paige.navic.ui.component.common.DownloadActionIcon
 import paige.navic.ui.component.dialog.DeleteDownloadTarget
 import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
 
@@ -258,46 +254,10 @@ fun StarredHeaderHero(
 							(downloadStatus == DownloadStatus.DOWNLOADED || downloadStatus == DownloadStatus.DOWNLOADING),
 						contentPadding = PaddingValues(0.dp)
 					) {
-						when (downloadStatus) {
-							DownloadStatus.DOWNLOADING -> {
-								Box(contentAlignment = Alignment.Center) {
-									CircularProgressIndicator(
-										modifier = Modifier.size(24.dp),
-										strokeWidth = 2.dp,
-										color = MaterialTheme.colorScheme.primary
-									)
-									Icon(
-										imageVector = Icons.Outlined.Close,
-										contentDescription = stringResource(R.string.action_cancel),
-										modifier = Modifier.size(12.dp),
-										tint = MaterialTheme.colorScheme.primary
-									)
-								}
-							}
-
-							DownloadStatus.DOWNLOADED -> {
-								Icon(
-									imageVector = Icons.Outlined.Delete,
-									contentDescription = stringResource(R.string.action_delete_download),
-									tint = MaterialTheme.colorScheme.primary
-								)
-							}
-
-							DownloadStatus.FAILED -> {
-								Icon(
-									imageVector = Icons.Outlined.DownloadOff,
-									contentDescription = stringResource(R.string.info_download_failed),
-									tint = MaterialTheme.colorScheme.error
-								)
-							}
-
-							else -> {
-								Icon(
-									imageVector = Icons.Outlined.Download,
-									contentDescription = null
-								)
-							}
-						}
+						DownloadActionIcon(
+							status = downloadStatus,
+							cancelDescription = stringResource(R.string.action_cancel)
+						)
 					}
 				}
 			}

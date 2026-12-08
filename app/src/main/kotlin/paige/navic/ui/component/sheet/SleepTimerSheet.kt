@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,10 +21,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,20 +81,10 @@ fun SleepTimerSheet(
 		)
 	}
 
-	ModalBottomSheet(
+	ActionSheet(
 		onDismissRequest = { onDismissRequest(false) },
-		sheetState = rememberBottomSheetState(
-			initialValue = SheetValue.Hidden,
-			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-		),
-		contentWindowInsets = {
-			BottomSheetDefaults.modalWindowInsets.add(
-				WindowInsets(
-					left = 8.dp,
-					right = 8.dp
-				)
-			)
-		}
+		dragHandle = { BottomSheetDefaults.DragHandle() },
+		topSpacer = false
 	) {
 		Column(
 			modifier = Modifier

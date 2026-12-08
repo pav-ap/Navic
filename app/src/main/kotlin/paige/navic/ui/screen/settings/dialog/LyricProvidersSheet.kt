@@ -6,30 +6,20 @@
 
 package paige.navic.ui.screen.settings.dialog
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -38,16 +28,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
-import paige.navic.core.ui.util.DraggableListState
-import paige.navic.core.ui.util.dragHandle
 import paige.navic.core.ui.util.draggableItems
 import paige.navic.core.ui.util.rememberDraggableListState
-import paige.navic.domain.model.lyrics.LyricsProvider
 import paige.navic.domain.model.state.UiState
-import paige.navic.icons.Icons
-import paige.navic.icons.outlined.DragHandle
 import paige.navic.ui.component.common.ErrorBox
 import paige.navic.ui.component.sheet.ModalBottomSheet
+import paige.navic.ui.component.sheet.SheetDragHandle
+import paige.navic.ui.screen.settings.component.DraggableProviderRow
 import paige.navic.ui.screen.settings.viewmodel.LyricsPriorityViewModel
 import paige.navic.ui.util.label
 
@@ -72,13 +59,7 @@ fun LyricsPrioritySheet(
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest,
 		dragHandle = {
-			Surface(
-				modifier = Modifier.padding(vertical = 6.dp),
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-				shape = CircleShape,
-			) {
-				Box(Modifier.size(width = 32.dp, height = 4.dp))
-			}
+			SheetDragHandle()
 		},
 		contentWindowInsets = {
 			BottomSheetDefaults.modalWindowInsets.add(
@@ -120,64 +101,19 @@ fun LyricsPrioritySheet(
 						items = config.providers,
 						key = { provider -> provider.id }
 					) { provider, isDragging ->
-						ProviderRow(
-							provider = provider,
+						DraggableProviderRow(
+							key = provider.id,
+							enabled = provider.enabled,
 							state = draggableState,
 							isDragging = isDragging,
+							horizontalArrangement = Arrangement.SpaceBetween,
 							onToggleEnabled = {
 								viewModel.toggleEnabled(provider.id)
-							}
+							},
+							content = { Text(provider.id.label()) }
 						)
 					}
 				}
-			}
-		}
-	}
-}
-
-@Composable
-private fun ProviderRow(
-	provider: LyricsProvider,
-	state: DraggableListState,
-	isDragging: Boolean,
-	onToggleEnabled: () -> Unit
-) {
-	val elevation by animateDpAsState(
-		if (isDragging) 4.dp else 0.dp,
-		animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()
-	)
-	Surface(
-		shadowElevation = elevation,
-		modifier = Modifier.fillMaxWidth(),
-		shape = MaterialTheme.shapes.large,
-		color = MaterialTheme.colorScheme.surfaceContainer
-	) {
-		Row(
-			modifier = Modifier
-				.fillMaxWidth()
-				.padding(horizontal = 16.dp, vertical = 8.dp),
-			horizontalArrangement = Arrangement.SpaceBetween,
-			verticalAlignment = Alignment.CenterVertically
-		) {
-			Checkbox(
-				checked = provider.enabled,
-				onCheckedChange = { _ -> onToggleEnabled() }
-			)
-			Text(provider.id.label())
-			Box(
-				modifier = Modifier
-					.size(40.dp)
-					.dragHandle(
-						state = state,
-						key = provider.id
-					),
-				contentAlignment = Alignment.Center
-			) {
-				Icon(
-					Icons.Outlined.DragHandle,
-					contentDescription = stringResource(R.string.action_reorder),
-					tint = MaterialTheme.colorScheme.onSurfaceVariant
-				)
 			}
 		}
 	}

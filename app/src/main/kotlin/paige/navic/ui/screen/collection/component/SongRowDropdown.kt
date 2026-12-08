@@ -20,8 +20,8 @@ import paige.navic.database.entity.DownloadStatus
 import paige.navic.database.entity.toQueueSong
 import paige.navic.domain.model.DomainSong
 import paige.navic.playback.PlayerRepository
-import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.dialog.QueueDuplicateDialog
+import paige.navic.ui.component.dialog.QueueDuplicateActionDialog
+import paige.navic.ui.component.dialog.rememberQueueDuplicateAction
 import paige.navic.ui.component.sheet.SongSheet
 import paige.navic.ui.screen.playlist.dialog.PlaylistUpdateDialog
 
@@ -47,11 +47,10 @@ fun CollectionDetailScreenSongRowDropdown(
 	onSetRating: (Int) -> Unit
 ) {
 	val player = koinInject<PlayerRepository>()
-	val preferenceManager = koinInject<PreferenceManager>()
 	val backStack = LocalNavStack.current
 	var playlistDialogShown by rememberSaveable { mutableStateOf(false) }
 
-	var isPlayNextPending by rememberSaveable { mutableStateOf<Boolean?>(null) }
+	val queueDuplicateAction = rememberQueueDuplicateAction(song)
 
 	if (expanded) {
 		val albumId = song.albumId
@@ -65,18 +64,10 @@ fun CollectionDetailScreenSongRowDropdown(
 			},
 			onShare = onShare,
 			onPlayNext = {
-				if (player.checkDuplicate(song.id, preferenceManager)) {
-					isPlayNextPending = true
-				} else {
-					onPlayNext()
-				}
+				queueDuplicateAction.request(playNext = true, action = onPlayNext)
 			},
 			onAddToQueue = {
-				if (player.checkDuplicate(song.id, preferenceManager)) {
-					isPlayNextPending = false
-				} else {
-					onAddToQueue()
-				}
+				queueDuplicateAction.request(playNext = false, action = onAddToQueue)
 			},
 			onInstantMix = { player.playInstantMix(song.toQueueSong()) },
 			onTrackInfo = dropUnlessResumed {
@@ -115,15 +106,10 @@ fun CollectionDetailScreenSongRowDropdown(
 		)
 	}
 
-	QueueDuplicateDialog(
-		showDialog = isPlayNextPending != null,
-		onDismissRequest = {
-			isPlayNextPending = null
-			onDismissRequest()
-		},
-		onConfirm = {
-			if (isPlayNextPending == true) onPlayNext() else onAddToQueue()
-			isPlayNextPending = null
-		}
+	QueueDuplicateActionDialog(
+		action = queueDuplicateAction,
+		onPlayNext = onPlayNext,
+		onAddToQueue = onAddToQueue,
+		onDismissRequest = onDismissRequest
 	)
 }

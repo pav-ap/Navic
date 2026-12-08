@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-package paige.navic.ui.screen.radio.component
+package paige.navic.ui.component.layout
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import paige.navic.core.ui.modifier.shimmerLoading
 
 @Composable
-fun RadioListScreenCardPlaceholder() {
+fun SmallCardPlaceholder() {
 	Box(
 		modifier = Modifier
 			.size(172.dp, 103.dp)

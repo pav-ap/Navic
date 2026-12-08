@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -39,7 +38,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -98,6 +96,7 @@ import paige.navic.playback.PlayerRepository
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.ContentUnavailable
 import paige.navic.ui.component.sheet.ModalBottomSheet
+import paige.navic.ui.component.sheet.SheetDragHandle
 import paige.navic.ui.screen.playlist.dialog.PlaylistCreateDialog
 import paige.navic.ui.screen.queue.component.QueueScreenItem
 import paige.navic.ui.screen.queue.viewmodel.QueueViewModel
@@ -168,13 +167,10 @@ fun QueueSheet(onDismissRequest: () -> Unit) {
 			sheetState = sheetState,
 			sheetGesturesEnabled = sheetGesturesEnabled,
 			dragHandle = {
-				Surface(
-					modifier = Modifier.padding(vertical = 5.dp),
+				SheetDragHandle(
 					color = MaterialTheme.colorScheme.primary,
-					shape = CircleShape
-				) {
-					Box(Modifier.size(width = 32.dp, height = 4.dp))
-				}
+					verticalPadding = 5.dp
+				)
 			}
 		) {
 			Box(modifier = Modifier.fillMaxSize()) {

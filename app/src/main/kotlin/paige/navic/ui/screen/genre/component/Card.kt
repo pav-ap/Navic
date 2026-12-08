@@ -6,7 +6,6 @@
 
 package paige.navic.ui.screen.genre.component
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,17 +32,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.materialkolor.MaterialKolors
 import com.materialkolor.ktx.DynamicScheme
-import dev.zt64.compose.pipette.HsvColor
 import org.koin.compose.koinInject
 import paige.navic.R
 import paige.navic.core.navigation.LocalNavStack
 import paige.navic.core.navigation.Screen
 import paige.navic.designsystem.theme.defaultFont
 import paige.navic.domain.model.DomainGenre
-import paige.navic.domain.model.settings.ThemeMode
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
-import kotlin.math.abs
+import paige.navic.ui.util.rememberHsvNameSeedColor
+import paige.navic.ui.util.rememberIsDarkTheme
 
 @Composable
 fun GenreListScreenCard(
@@ -51,22 +49,9 @@ fun GenreListScreenCard(
 	genre: DomainGenre
 ) {
 	val backStack = LocalNavStack.current
-	val inDarkTheme = isSystemInDarkTheme()
 	val preferenceManager = koinInject<PreferenceManager>()
-	val isDark = remember(preferenceManager.themeMode) {
-		when (preferenceManager.themeMode) {
-			ThemeMode.System -> inDarkTheme
-			ThemeMode.Dark -> true
-			ThemeMode.Light -> false
-		}
-	}
-	val seedColor = remember(genre.name) {
-		HsvColor(
-			hue = abs(genre.name.hashCode() % 360).toFloat(),
-			saturation = 0.6f,
-			value = 0.5f
-		).toColor()
-	}
+	val isDark = rememberIsDarkTheme(preferenceManager.themeMode)
+	val seedColor = rememberHsvNameSeedColor(genre.name, saturation = 0.6f, value = 0.5f)
 	val (backgroundColor, contentColor) = remember(seedColor, isDark) {
 		val colors = MaterialKolors(
 			DynamicScheme(seedColor = seedColor, isDark = isDark)

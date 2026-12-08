@@ -6,21 +6,14 @@
 
 package paige.navic.ui.screen.collection.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -28,15 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,13 +31,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import paige.navic.R
 import paige.navic.core.common.util.toHoursMinutesSeconds
 import paige.navic.core.ui.component.MarqueeText
 import paige.navic.core.ui.component.SegmentedListItem
 import paige.navic.core.ui.component.SegmentedListItemDefaults
 import paige.navic.core.ui.component.SwipeToDismissBox
-import paige.navic.core.ui.component.Waveform
 import paige.navic.database.entity.DownloadEntity
 import paige.navic.database.entity.DownloadStatus
 import paige.navic.domain.manager.session.DownloadManager
@@ -59,20 +44,16 @@ import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.settings.ExplicitContentPlayback
 import paige.navic.icons.Icons
-import paige.navic.icons.filled.Star
-import paige.navic.icons.outlined.Check
-import paige.navic.icons.outlined.DownloadOff
-import paige.navic.icons.outlined.Lock
-import paige.navic.icons.outlined.Offline
-import paige.navic.icons.outlined.Queue
-import paige.navic.icons.outlined.QueuePlayNext
 import paige.navic.icons.outlined.SdCard
 import paige.navic.playback.PlayerRepository
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
+import paige.navic.ui.component.common.QueueSwipeBackground
 import paige.navic.ui.component.common.SmallRatingRow
-import paige.navic.ui.component.dialog.QueueDuplicateDialog
-import paige.navic.ui.util.InlineExplicitIcon
+import paige.navic.ui.component.common.SongRowIndicators
+import paige.navic.ui.component.common.SongTitle
+import paige.navic.ui.component.dialog.QueueDuplicateActionDialog
+import paige.navic.ui.component.dialog.rememberQueueDuplicateAction
 import paige.navic.ui.util.buildSongInfoString
 
 @Composable
@@ -109,7 +90,7 @@ fun CollectionDetailScreenSongRow(
 	val dismissState = rememberSwipeToDismissBoxState()
 	val scope = rememberCoroutineScope()
 
-	var isPlayNextPending by rememberSaveable { mutableStateOf<Boolean?>(null) }
+	val queueDuplicateAction = rememberQueueDuplicateAction(song)
 
 	SwipeToDismissBox(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
@@ -117,51 +98,18 @@ fun CollectionDetailScreenSongRow(
 		gesturesEnabled = !isExplicit,
 		onDismiss = {
 			if (it == SwipeToDismissBoxValue.StartToEnd) {
-				if (player.checkDuplicate(song.id, preferenceManager)) {
-					isPlayNextPending = false
-				} else {
-					onAddToQueue()
-				}
+				queueDuplicateAction.request(playNext = false, action = onAddToQueue)
 			}
 			if (it == SwipeToDismissBoxValue.EndToStart) {
-				if (player.checkDuplicate(song.id, preferenceManager)) {
-					isPlayNextPending = true
-				} else {
-					onPlayNext()
-				}
+				queueDuplicateAction.request(playNext = true, action = onPlayNext)
 			}
 			scope.launch { dismissState.reset() }
 		},
 		backgroundContent = {
-			Box(
-				modifier = Modifier
-					.fillMaxSize()
-					.clip(MaterialTheme.shapes.largeIncreased)
-					.background(MaterialTheme.colorScheme.primaryContainer)
-					.padding(horizontal = 20.dp)
-			) {
-				when (dismissState.dismissDirection) {
-					SwipeToDismissBoxValue.StartToEnd -> {
-						Icon(
-							imageVector = Icons.Outlined.Queue,
-							contentDescription = stringResource(R.string.action_add_to_queue),
-							tint = MaterialTheme.colorScheme.onPrimaryContainer,
-							modifier = Modifier.align(Alignment.CenterStart)
-						)
-					}
-
-					SwipeToDismissBoxValue.EndToStart -> {
-						Icon(
-							imageVector = Icons.Outlined.QueuePlayNext,
-							contentDescription = stringResource(R.string.action_play_next),
-							tint = MaterialTheme.colorScheme.onPrimaryContainer,
-							modifier = Modifier.align(Alignment.CenterEnd)
-						)
-					}
-
-					else -> {}
-				}
-			}
+			QueueSwipeBackground(
+				dismissDirection = dismissState.dismissDirection,
+				shape = MaterialTheme.shapes.largeIncreased
+			)
 		}
 	) {
 		SegmentedListItem(
@@ -196,16 +144,7 @@ fun CollectionDetailScreenSongRow(
 			},
 			content = {
 				Column {
-					MarqueeText(
-						text = buildAnnotatedString {
-							append(song.title)
-							if (song.explicitStatus == DomainExplicitStatus.Explicit) {
-								append(" ")
-								appendInlineContent("InlineExplicitIcon")
-							}
-						},
-						inlineContent = InlineExplicitIcon
-					)
+					SongTitle(song)
 					if (showArtist) {
 						MarqueeText(
 							text = buildSongInfoString(
@@ -224,87 +163,18 @@ fun CollectionDetailScreenSongRow(
 			},
 			trailingContent = {
 				Row(verticalAlignment = Alignment.CenterVertically) {
-					if (isStarred) {
-						Icon(
-							Icons.Filled.Star,
-							null,
-							modifier = Modifier.size(16.dp)
-						)
-						Spacer(Modifier.width(6.dp))
-					}
-					if (isExplicit) {
-						Icon(
-							Icons.Outlined.Lock,
-							stringResource(R.string.info_explicit),
-							modifier = Modifier.size(20.dp)
-						)
-						Spacer(Modifier.width(6.dp))
-					}
-					if (maybeUnavailable) {
-						Icon(
-							Icons.Outlined.Offline,
-							stringResource(R.string.info_not_available_offline),
-							modifier = Modifier.size(20.dp)
-						)
-						Spacer(Modifier.width(6.dp))
-					}
-					if (download != null && !isCurrentTrack) {
-						when (download.status) {
-							DownloadStatus.DOWNLOADING -> {
-								val liveProgress = progressBySong[song.id]?.percent
-								if (liveProgress != null) {
-									CircularProgressIndicator(
-										progress = { liveProgress },
-										modifier = Modifier.size(16.dp),
-										strokeWidth = 2.dp
-									)
-								} else {
-									CircularProgressIndicator(
-										modifier = Modifier.size(16.dp),
-										strokeWidth = 2.dp
-									)
-								}
-								Spacer(Modifier.width(8.dp))
-							}
-
-							DownloadStatus.DOWNLOADED -> {
-								if (isDownloadUnavailable) {
-									Icon(
-										Icons.Outlined.SdCard,
-										contentDescription = stringResource(R.string.info_download_storage_unavailable),
-										modifier = Modifier.size(16.dp),
-										tint = MaterialTheme.colorScheme.error
-									)
-								} else {
-									Icon(
-										Icons.Outlined.Check,
-										contentDescription = stringResource(R.string.info_downloaded),
-										modifier = Modifier.size(16.dp),
-										tint = MaterialTheme.colorScheme.primary
-									)
-								}
-								Spacer(Modifier.width(8.dp))
-							}
-
-							DownloadStatus.FAILED -> {
-								Icon(
-									Icons.Outlined.DownloadOff,
-									contentDescription = stringResource(R.string.info_download_failed),
-									modifier = Modifier.size(16.dp),
-									tint = MaterialTheme.colorScheme.error
-								)
-								Spacer(Modifier.width(8.dp))
-							}
-
-							else -> {}
-						}
-					}
-					if (isCurrentTrack) {
-						Waveform(
-							modifier = Modifier.padding(end = 12.dp),
-							isPlaying = !playerState.isPaused
-						)
-					}
+					SongRowIndicators(
+						download = download,
+						downloadProgress = progressBySong[song.id]?.percent,
+						isStarred = isStarred,
+						isExplicit = isExplicit,
+						maybeUnavailable = maybeUnavailable,
+						isDownloadUnavailable = isDownloadUnavailable,
+						isCurrentTrack = isCurrentTrack,
+						isPlaying = !playerState.isPaused,
+						starSpacing = 6.dp,
+						storageUnavailableIcon = Icons.Outlined.SdCard
+					)
 					song.duration.toHoursMinutesSeconds().let {
 						Text(
 							text = it,
@@ -320,12 +190,9 @@ fun CollectionDetailScreenSongRow(
 		)
 	}
 
-	QueueDuplicateDialog(
-		showDialog = isPlayNextPending != null,
-		onDismissRequest = { isPlayNextPending = null },
-		onConfirm = {
-			if (isPlayNextPending == true) onPlayNext() else onAddToQueue()
-			isPlayNextPending = null
-		}
+	QueueDuplicateActionDialog(
+		action = queueDuplicateAction,
+		onPlayNext = onPlayNext,
+		onAddToQueue = onAddToQueue
 	)
 }

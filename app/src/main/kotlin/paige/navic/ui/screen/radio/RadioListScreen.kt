@@ -54,9 +54,9 @@ import paige.navic.ui.component.dialog.DeletionTarget
 import paige.navic.ui.component.layout.ArtGrid
 import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.RootTopBar
+import paige.navic.ui.component.layout.SmallCardPlaceholder
 import paige.navic.ui.component.sheet.RadioSheet
 import paige.navic.ui.screen.radio.component.RadioListScreenCard
-import paige.navic.ui.screen.radio.component.RadioListScreenCardPlaceholder
 import paige.navic.ui.screen.radio.dialog.RadioCreateDialog
 import paige.navic.ui.screen.radio.dialog.RadioUpdateDialog
 import paige.navic.ui.screen.radio.viewmodel.RadioListViewModel
@@ -156,7 +156,7 @@ fun RadioListScreen(
 					}
 				} else if (isLoading) {
 					items(10) {
-						RadioListScreenCardPlaceholder()
+						SmallCardPlaceholder()
 					}
 				} else {
 					item(span = { GridItemSpan(maxLineSpan) }) {

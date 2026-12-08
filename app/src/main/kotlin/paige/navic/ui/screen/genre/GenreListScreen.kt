@@ -39,8 +39,8 @@ import paige.navic.ui.component.common.ContentUnavailable
 import paige.navic.ui.component.layout.ArtGrid
 import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.RootTopBar
+import paige.navic.ui.component.layout.SmallCardPlaceholder
 import paige.navic.ui.screen.genre.component.GenreListScreenCard
-import paige.navic.ui.screen.genre.component.GenreListScreenCardPlaceholder
 import paige.navic.ui.screen.genre.viewmodel.GenreListViewModel
 import paige.navic.ui.viewmodel.RootViewModel
 
@@ -109,7 +109,7 @@ fun GenreListScreen(
 					}
 				} else if (isLoading) {
 					items(10) {
-						GenreListScreenCardPlaceholder()
+						SmallCardPlaceholder()
 					}
 				} else {
 					item(span = { GridItemSpan(maxLineSpan) }) {

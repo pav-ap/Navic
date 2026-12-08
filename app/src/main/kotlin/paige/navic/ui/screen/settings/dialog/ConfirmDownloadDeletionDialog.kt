@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,7 +8,6 @@ package paige.navic.ui.screen.settings.dialog
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +16,7 @@ import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,9 +35,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.preferences.PreferenceManager
 import paige.navic.domain.model.settings.DownloadDeletionType
+import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.sheet.ModalBottomSheet
+import paige.navic.ui.component.sheet.SheetDragHandle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,13 +51,7 @@ fun ConfirmDownloadDeletionSheet(
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest,
 		dragHandle = {
-			Surface(
-				modifier = Modifier.padding(vertical = 6.dp),
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-				shape = CircleShape,
-			) {
-				Box(Modifier.size(width = 32.dp, height = 4.dp))
-			}
+			SheetDragHandle()
 		},
 		contentWindowInsets = {
 			BottomSheetDefaults.modalWindowInsets.add(

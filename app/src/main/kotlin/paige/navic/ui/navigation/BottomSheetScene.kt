@@ -9,20 +9,15 @@
 
 package paige.navic.ui.navigation
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
@@ -48,6 +42,7 @@ import paige.navic.designsystem.theme.NavicTheme
 import paige.navic.di.LocalSetSheetGesturesEnabled
 import paige.navic.di.LocalSheetState
 import paige.navic.ui.component.sheet.ModalBottomSheet
+import paige.navic.ui.component.sheet.SheetDragHandle
 import paige.navic.ui.util.rememberColorSchemeForCurrentSong
 import paige.navic.ui.util.rememberColorSchemeFromCoverArt
 
@@ -94,13 +89,10 @@ class BottomSheetScene<T : Any>(
 				containerColor = currentColorScheme.surface,
 				contentWindowInsets = { WindowInsets.systemBars.only(WindowInsetsSides.Top) },
 				dragHandle = {
-					Surface(
-						modifier = Modifier.padding(vertical = 5.dp),
+					SheetDragHandle(
 						color = currentColorScheme.primary,
-						shape = CircleShape,
-					) {
-						Box(Modifier.size(width = 32.dp, height = 4.dp))
-					}
+						verticalPadding = 5.dp
+					)
 				}
 			) {
 				CompositionLocalProvider(

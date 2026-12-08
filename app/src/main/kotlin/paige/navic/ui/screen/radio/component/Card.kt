@@ -1,13 +1,12 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.radio.component
 
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,16 +30,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialkolor.rememberDynamicColorScheme
-import dev.zt64.compose.pipette.HsvColor
 import org.koin.compose.koinInject
 import paige.navic.R
 import paige.navic.designsystem.theme.defaultFont
 import paige.navic.domain.model.DomainRadio
-import paige.navic.domain.model.settings.ThemeMode
-import paige.navic.preferences.PreferenceManager
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Radio
-import kotlin.math.abs
+import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.util.rememberHsvNameSeedColor
+import paige.navic.ui.util.rememberIsDarkTheme
 
 @Composable
 fun RadioListScreenCard(
@@ -50,24 +47,10 @@ fun RadioListScreenCard(
 	onClick: () -> Unit,
 	onLongClick: () -> Unit
 ) {
-	val inDarkTheme = isSystemInDarkTheme()
 	val preferenceManager = koinInject<PreferenceManager>()
 
-	val isDark = remember(preferenceManager.themeMode) {
-		when (preferenceManager.themeMode) {
-			ThemeMode.System -> inDarkTheme
-			ThemeMode.Dark -> true
-			ThemeMode.Light -> false
-		}
-	}
-
-	val seedColor = remember(radio.name) {
-		HsvColor(
-			hue = abs(radio.name.hashCode() % 360).toFloat(),
-			saturation = 0.5f,
-			value = 0.6f
-		).toColor()
-	}
+	val isDark = rememberIsDarkTheme(preferenceManager.themeMode)
+	val seedColor = rememberHsvNameSeedColor(radio.name, saturation = 0.5f, value = 0.6f)
 
 	val colorScheme = rememberDynamicColorScheme(
 		seedColor = seedColor,
