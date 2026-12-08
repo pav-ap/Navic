@@ -69,7 +69,8 @@ val viewModelModule = module {
 			connectivityManager = get(),
 			playbackThread = get(),
 			castController = get(),
-			sessionToken = ExoPlaybackService.newSessionToken(androidApplication())
+			sessionToken = ExoPlaybackService.newSessionToken(androidApplication()),
+			playbackSignals = get()
 		)
 	}
 	single<NavicAddressHelper> {

@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,7 +77,8 @@ class PlayerRepository(
 	private val connectivityManager: ConnectivityManager,
 	private val playbackThread: PlaybackThread,
 	val castController: CastController,
-	private val sessionToken: SessionToken
+	private val sessionToken: SessionToken,
+	private val playbackSignals: PlaybackSignals
 ) {
 	private val _uiState = MutableStateFlow(PlayerUiState())
 	val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -295,7 +297,7 @@ class PlayerRepository(
 				try {
 					val seedIds = queue.displaySongs()
 						.take(displayIdx + 1)
-						.takeLast(5)
+						.takeLast(10)
 						.reversed()
 						.map { it.id }
 					val excludeIds = queue.displaySongs().takeLast(200).map { it.id }
@@ -311,10 +313,18 @@ class PlayerRepository(
 					if (token != queueLoadGeneration) return@launch
 
 					if (nextSong != null) {
+						playbackSignals.markAutoFilled(nextSong.id)
 						appendQueueSongs(listOf(nextSong), notify = false, isUserAction = false)
 					}
+				} catch (e: CancellationException) {
+					throw e
+				} catch (e: Exception) {
+					Logger.e("AutoFill", "failed: ${e.message}")
 				} finally {
 					isAutoFillingQueue = false
+					if (token != queueLoadGeneration) {
+						checkAndAutoFillQueue()
+					}
 				}
 			}
 		}
@@ -623,6 +633,7 @@ class PlayerRepository(
 		if (controller.currentMediaItemIndex == index && !restart) return@launch
 
 		if (index in 0 until controller.mediaItemCount) {
+			playbackSignals.markManualNavigation()
 			controller.seekTo(index, 0L)
 			controller.play()
 		}
@@ -893,6 +904,7 @@ class PlayerRepository(
 		if (controller.currentPosition > 3000) {
 			controller.seekTo(0)
 		} else if (controller.hasPreviousMediaItem() || controller.shuffleModeEnabled) {
+			playbackSignals.markManualNavigation()
 			controller.seekToPreviousMediaItem()
 		} else {
 			controller.seekTo(0)

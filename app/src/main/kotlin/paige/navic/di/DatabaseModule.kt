@@ -67,4 +67,5 @@ val databaseModule = module {
 	single { get<CacheDatabase>().songDao() }
 	single { get<CacheDatabase>().syncActionDao() }
 	single { get<CacheDatabase>().downloadDao() }
+	single { get<CacheDatabase>().feedbackDao() }
 }

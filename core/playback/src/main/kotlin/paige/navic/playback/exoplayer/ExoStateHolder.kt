@@ -79,8 +79,12 @@ import paige.navic.playback.exoplayer.impl.cache.NavicDataSource
 import paige.navic.playback.exoplayer.impl.cache.StreamCacheManager
 import paige.navic.playback.exoplayer.impl.library.MediaLibraryBrowser
 import paige.navic.playback.exoplayer.impl.library.MediaSessionCallback
+import paige.navic.database.dao.SongDao
+import paige.navic.domain.recommendation.RecommenderFeedbackStore
+import paige.navic.playback.PlaybackSignals
 import paige.navic.playback.exoplayer.impl.listeners.DiscordIntegrationFactory
 import paige.navic.playback.exoplayer.impl.listeners.ExoDiscordIntegration
+import paige.navic.playback.exoplayer.impl.listeners.RecommenderFeedbackTracker
 import paige.navic.playback.exoplayer.impl.listeners.ScrobbleExoListener
 import paige.navic.playback.exoplayer.impl.playback.ExoAudioGainProcessor
 import paige.navic.playback.exoplayer.impl.playback.ExoEqualizerManager
@@ -109,13 +113,17 @@ class ExoStateHolder(
 	private val castController: CastController,
 	private val localMediaServer: LocalMediaServer,
 	private val customLayoutLabels: PlayerCustomLayoutLabels,
-	private val discordFactory: DiscordIntegrationFactory
+	private val discordFactory: DiscordIntegrationFactory,
+	private val songDao: SongDao,
+	private val feedbackStore: RecommenderFeedbackStore,
+	private val playbackSignals: PlaybackSignals
 ) {
 	private val mutex = Mutex()
 	private val listenerScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 	private var equalizerJob: Job? = null
 	private var exoEqualizerManager: ExoEqualizerManager? = null
 	private var scrobbleListener: ScrobbleExoListener? = null
+	private var recommenderFeedbackTracker: RecommenderFeedbackTracker? = null
 	private var discordIntegration: ExoDiscordIntegration? = null
 
 	@Volatile
@@ -250,12 +258,11 @@ class ExoStateHolder(
 				textRendererOutput: TextOutput,
 				metadataRendererOutput: MetadataOutput
 			): Renderer? {
-				val sink = secondaryAudioSink
 				return when (renderer) {
 					is FfmpegAudioRenderer -> FfmpegAudioRenderer(
 						eventHandler,
 						audioRendererEventListener,
-						sink
+						secondaryAudioSink
 					)
 
 					is MediaCodecAudioRenderer -> MediaCodecAudioRenderer(
@@ -263,7 +270,7 @@ class ExoStateHolder(
 						MediaCodecSelector.DEFAULT,
 						eventHandler,
 						audioRendererEventListener,
-						sink
+						secondaryAudioSink
 					)
 
 					else -> null
@@ -463,6 +470,12 @@ class ExoStateHolder(
 			preferenceManager,
 			scrobbleService
 		)
+		recommenderFeedbackTracker = RecommenderFeedbackTracker(
+			routingPlayer,
+			songDao,
+			feedbackStore,
+			playbackSignals
+		)
 		discordIntegration = discordFactory.create(routingPlayer).also {
 			routingPlayer.addListener(it)
 		}
@@ -492,6 +505,8 @@ class ExoStateHolder(
 		exoEqualizerManager = null
 		scrobbleListener?.release()
 		scrobbleListener = null
+		recommenderFeedbackTracker?.release()
+		recommenderFeedbackTracker = null
 		discordIntegration?.release()
 		discordIntegration = null
 

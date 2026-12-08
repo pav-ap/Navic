@@ -11,11 +11,16 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.random.Random
 
-internal fun artistKey(s: SongEntity): String =
-	s.artistId.ifEmpty { s.artistName.orEmpty().trim().lowercase() }
+fun artistKey(artistId: String?, artistName: String?): String =
+	artistId?.takeIf { it.isNotEmpty() } ?: artistName.orEmpty().trim().lowercase()
+
+fun artistKey(s: SongEntity): String = artistKey(s.artistId, s.artistName)
 
 internal inline fun SongEntity.tagSet(extract: (SongEntity) -> List<String>): Set<String> =
 	extract(this).map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+fun extractGenres(genre: String?, genres: List<String>): Set<String> =
+	genres.ifEmpty { listOfNotNull(genre) }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
 
 internal fun overlap(profile: Map<String, Double>, tags: Set<String>): Double {
 	if (tags.isEmpty()) return 0.0

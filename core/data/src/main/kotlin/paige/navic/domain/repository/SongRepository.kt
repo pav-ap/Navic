@@ -30,7 +30,7 @@ class SongRepository(
 	private val syncManager: SyncActionQueue,
 	private val sessionManager: SessionManager,
 	private val scrobbleService: ScrobbleService,
-	private val localRecommender: LocalRecommender = LocalRecommender(songDao)
+	private val localRecommender: LocalRecommender
 ) {
 	fun getAllStarredSongs(): Flow<List<QueueSong>> {
 		return songDao.getAllStarredSongsFlow()
@@ -103,9 +103,8 @@ class SongRepository(
 
 	suspend fun getRecommendationForSeeds(
 		seedIds: List<String>,
-		excludeIds: List<String>,
-		skippedIds: Set<String> = emptySet()
-	): QueueSong? = localRecommender.getRecommendationForSeeds(seedIds, excludeIds, skippedIds)
+		excludeIds: List<String>
+	): QueueSong? = localRecommender.getRecommendationForSeeds(seedIds, excludeIds)
 
 	private fun getLocalData(
 		listType: DomainSongListType,

@@ -16,6 +16,7 @@ import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import paige.navic.database.dao.AlbumDao
 import paige.navic.database.dao.ArtistDao
 import paige.navic.database.dao.DownloadDao
+import paige.navic.database.dao.FeedbackDao
 import paige.navic.database.dao.GenreDao
 import paige.navic.database.dao.LocalScanDao
 import paige.navic.database.dao.LyricDao
@@ -27,6 +28,7 @@ import paige.navic.database.dao.SyncActionDao
 import paige.navic.database.entity.AlbumEntity
 import paige.navic.database.entity.ArtistEntity
 import paige.navic.database.entity.DownloadEntity
+import paige.navic.database.entity.FeedbackEntity
 import paige.navic.database.entity.GenreEntity
 import paige.navic.database.entity.LocalScanAlbumKeyEntity
 import paige.navic.database.entity.LocalScanAlbumMapEntity
@@ -47,11 +49,12 @@ import paige.navic.database.entity.SongEntity
 import paige.navic.database.entity.SyncActionEntity
 
 @Database(
-	version = 37,
+	version = 38,
 	entities = [
 		AlbumEntity::class,
 		ArtistEntity::class,
 		DownloadEntity::class,
+		FeedbackEntity::class,
 		GenreEntity::class,
 		LocalScanAlbumKeyEntity::class,
 		LocalScanAlbumMapEntity::class,
@@ -84,7 +87,8 @@ import paige.navic.database.entity.SyncActionEntity
 		AutoMigration(from = 33, to = 34),
 		AutoMigration(from = 34, to = 35),
 		AutoMigration(from = 35, to = 36),
-		AutoMigration(from = 36, to = 37)
+		AutoMigration(from = 36, to = 37),
+		AutoMigration(from = 37, to = 38)
 	]
 )
 @ColumnTypeConverters(Converters::class)
@@ -94,6 +98,7 @@ abstract class CacheDatabase : RoomDatabase() {
 	abstract fun albumDao(): AlbumDao
 	abstract fun artistDao(): ArtistDao
 	abstract fun downloadDao(): DownloadDao
+	abstract fun feedbackDao(): FeedbackDao
 	abstract fun genreDao(): GenreDao
 	abstract fun localScanDao(): LocalScanDao
 	abstract fun lyricDao(): LyricDao
