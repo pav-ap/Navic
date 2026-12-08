@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation3.runtime.NavKey
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import paige.navic.R
 import paige.navic.core.navigation.LocalNavStack
@@ -38,10 +39,10 @@ fun <T : Any> LazyGridScope.horizontalSection(
 	seeAll: Boolean,
 	title: Int,
 	destination: NavKey,
-	state: LazyPagingItems<T>,
+	state: LazyPagingItems<T>?,
 	itemContent: @Composable LazyItemScope.(T) -> Unit,
 ) {
-	if (state.itemCount == 0) return
+	if (state != null && state.itemCount == 0 && state.loadState.refresh !is LoadState.Loading) return
 
 	header(title, destination = destination, active = seeAll)
 
@@ -52,7 +53,7 @@ fun <T : Any> LazyGridScope.horizontalSection(
 			horizontalArrangement = Arrangement.spacedBy(12.dp),
 			contentPadding = PaddingValues(horizontal = 16.dp)
 		) {
-			if (state.itemCount == 0) {
+			if (state == null || state.itemCount == 0) {
 				items(8) {
 					ArtGridPlaceholder(Modifier.width(150.dp))
 				}

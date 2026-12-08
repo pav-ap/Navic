@@ -56,19 +56,19 @@ fun LibraryScreenContent(
 	innerPadding: PaddingValues,
 
 	// albums
-	albumsState: LazyPagingItems<DomainAlbum>,
+	albumsState: LazyPagingItems<DomainAlbum>?,
 	onSelectAlbum: (DomainAlbum) -> Unit,
 
 	// artists
-	artistsState: LazyPagingItems<DomainArtist>,
+	artistsState: LazyPagingItems<DomainArtist>?,
 	onSelectArtist: (DomainArtist) -> Unit,
 
 	// playlists
-	playlistsState: LazyPagingItems<DomainPlaylist>,
+	playlistsState: LazyPagingItems<DomainPlaylist>?,
 	onSelectPlaylist: (DomainPlaylist) -> Unit,
 
 	// genres
-	genresState: LazyPagingItems<DomainGenre>,
+	genresState: LazyPagingItems<DomainGenre>?,
 
 	// stats
 	statsState: StatisticsState

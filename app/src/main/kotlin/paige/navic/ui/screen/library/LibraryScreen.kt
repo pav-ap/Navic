@@ -30,7 +30,6 @@ import paige.navic.core.navigation.PersistentViewModelStoreOwner
 import paige.navic.domain.manager.session.SyncManager
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtistListType
-import paige.navic.domain.model.state.UiState
 import paige.navic.playback.PlayerRepository
 import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.RootTopBar
@@ -56,13 +55,13 @@ fun LibraryScreen() {
 		viewModelStoreOwner = persistentViewModelStoreOwner
 	)
 	val albumsState by albumsViewModel.uiState.collectAsStateWithLifecycle()
-	val albumsLazyItems = albumsState.data?.items?.collectAsLazyPagingItems() ?: return
+	val albumsLazyItems = albumsState.data?.items?.collectAsLazyPagingItems()
 
 	val playlistsViewModel = koinViewModel<PlaylistListViewModel>(
 		viewModelStoreOwner = persistentViewModelStoreOwner
 	)
 	val playlistsState by playlistsViewModel.uiState.collectAsStateWithLifecycle()
-	val playlistsLazyItems = playlistsState.data?.items?.collectAsLazyPagingItems() ?: return
+	val playlistsLazyItems = playlistsState.data?.items?.collectAsLazyPagingItems()
 
 	val artistsViewModel = koinViewModel<ArtistListViewModel>(
 		key = "libraryArtists",
@@ -70,13 +69,13 @@ fun LibraryScreen() {
 		viewModelStoreOwner = persistentViewModelStoreOwner
 	)
 	val artistsState by artistsViewModel.uiState.collectAsStateWithLifecycle()
-	val artistsLazyItems = artistsState.data?.items?.collectAsLazyPagingItems() ?: return
+	val artistsLazyItems = artistsState.data?.items?.collectAsLazyPagingItems()
 
 	val genresViewModel = koinViewModel<GenreListViewModel>(
 		viewModelStoreOwner = persistentViewModelStoreOwner
 	)
 	val genresState by genresViewModel.uiState.collectAsStateWithLifecycle()
-	val genresLazyItems = genresState.data?.collectAsLazyPagingItems() ?: return
+	val genresLazyItems = genresState.data?.collectAsLazyPagingItems()
 
 	val dialogViewModel = koinViewModel<LibraryDialogViewModel>()
 	val dialog by dialogViewModel.dialog.collectAsStateWithLifecycle()
@@ -88,10 +87,6 @@ fun LibraryScreen() {
 
 	val syncManager = koinInject<SyncManager>()
 	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
-	val listsLoading = albumsState is UiState.Loading ||
-		playlistsState is UiState.Loading ||
-		artistsState is UiState.Loading ||
-		genresState is UiState.Loading
 
 	val player = koinInject<PlayerRepository>()
 
