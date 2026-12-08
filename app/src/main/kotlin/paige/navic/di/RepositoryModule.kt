@@ -9,12 +9,11 @@ package paige.navic.di
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
-import paige.navic.domain.metadata.artist.ArtistMetadataProvider
 import paige.navic.domain.metadata.artist.ArtistMetadataService
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataProvider
 import paige.navic.domain.recommendation.LocalRecommender
 import paige.navic.domain.recommendation.RecommenderFeedbackStore
 import paige.navic.domain.repository.AlbumRepository
-import paige.navic.playback.PlaybackSignals
 import paige.navic.domain.repository.ArtistRepository
 import paige.navic.domain.repository.CollectionRepository
 import paige.navic.domain.repository.DbRepository
@@ -31,6 +30,7 @@ import paige.navic.domain.repository.SongRepository
 import paige.navic.domain.scrobble.LastFmTarget
 import paige.navic.domain.scrobble.ListenBrainzTarget
 import paige.navic.domain.scrobble.ScrobbleService
+import paige.navic.playback.PlaybackSignals
 
 val repositoryModule = module {
 	singleOf(::AlbumRepository)

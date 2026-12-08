@@ -37,13 +37,13 @@ import paige.navic.database.mapper.toDomainModel
 import paige.navic.database.mapper.toEntity
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.isLocal
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataProvider
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.server.EntitySyncProgress
 import paige.navic.domain.server.EntitySyncStatus
 import paige.navic.domain.server.MusicServer
-import paige.navic.domain.metadata.artist.ArtistMetadataProvider
 import paige.navic.domain.server.ServerException
 import paige.navic.domain.server.SyncProgressMessage
 import paige.navic.domain.server.SyncProgressStatus

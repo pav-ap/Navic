@@ -6,6 +6,7 @@
 
 package paige.navic.domain.metadata.artist
 
+import android.content.Context
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -18,6 +19,9 @@ import paige.navic.di.CoilSingleton
 import paige.navic.domain.manager.runtime.StorageManager
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.isLocal
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataProvider
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataResult
+import paige.navic.domain.metadata.artist.lastfm.LastFmWebViewLoader
 import paige.navic.domain.model.settings.ArtistMetadataHost
 import paige.navic.preferences.PreferenceManager
 
@@ -26,9 +30,10 @@ class ArtistMetadataService(
 	private val preferenceManager: PreferenceManager,
 	private val storageManager: StorageManager,
 	private val sessionManager: SessionManager,
-	private val coilSingleton: CoilSingleton
+	private val coilSingleton: CoilSingleton,
+	context: Context
 ) : ArtistMetadataProvider {
-	private val lastFmFetcher = LastFmMetadataFetcher(client)
+	private val lastFmFetcher = LastFmMetadataFetcher(LastFmWebViewLoader(context.applicationContext))
 	private val deezerFetcher = DeezerMetadataFetcher(client)
 	private val appleMusicFetcher = AppleMusicMetadataFetcher(client)
 	private val musicBrainzFetcher = MusicBrainzMetadataFetcher(client)
@@ -92,11 +97,11 @@ class ArtistMetadataService(
 		}
 
 		return ArtistMetadataResult(
-			imageUrl = imageUrl,
-			bio = bio,
-			lastFmUrl = lastFmUrl,
-			similarArtistNames = similarArtistNames
-		)
+            imageUrl = imageUrl,
+            bio = bio,
+            lastFmUrl = lastFmUrl,
+            similarArtistNames = similarArtistNames
+        )
 	}
 
 	private suspend fun fetchServerMetadata(artistId: String?): ArtistMetadataResult? {
@@ -111,11 +116,11 @@ class ArtistMetadataService(
 			val serverImageUrl = artistInfo.largeImageUrl
 				?: artistInfo.mediumImageUrl
 				?: artistInfo.smallImageUrl
-			ArtistMetadataResult(
-				imageUrl = serverImageUrl,
-				bio = bio,
-				lastFmUrl = lastFmUrl
-			)
+            ArtistMetadataResult(
+                imageUrl = serverImageUrl,
+                bio = bio,
+                lastFmUrl = lastFmUrl
+            )
 		}.getOrNull()
 	}
 

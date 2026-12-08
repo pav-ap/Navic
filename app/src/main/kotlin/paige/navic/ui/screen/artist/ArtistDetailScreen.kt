@@ -54,7 +54,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -249,7 +251,7 @@ fun ArtistDetailScreen(
 								artistName = state.artist.name,
 								starred = starred,
 								coverArtId = state.artist.coverArtId,
-								subtitle = state.artist.biography,
+								subtitle = state.artist.biography?.stripBioHtml(),
 								innerPadding = contentPadding,
 								scrolled = scrolled,
 								onReadMoreClick = { showBioSheet = true }
@@ -483,6 +485,8 @@ fun truncateText(text: String, limit: Int): String {
 		text
 	}
 }
+
+fun String.stripBioHtml(): String = AnnotatedString.fromHtml(this).text
 
 @Composable
 private fun TopSongsList(

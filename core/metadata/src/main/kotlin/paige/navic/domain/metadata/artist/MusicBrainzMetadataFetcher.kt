@@ -22,6 +22,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import paige.navic.core.common.util.HtmlUtils
 import paige.navic.core.common.util.Logger
 import paige.navic.core.common.util.TTLLruCache
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataFetcher
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataResult
 
 class MusicBrainzMetadataFetcher(
 	private val client: HttpClient
@@ -31,7 +33,7 @@ class MusicBrainzMetadataFetcher(
 
 	private companion object {
 		const val TAG = "MusicBrainzMetadataFetcher"
-		const val USER_AGENT = "Navic/1.0 ( https://codeberg.org/paige/Navic )"
+		const val USER_AGENT = "Navic/1.0 (https://codeberg.org/paige/Navic)"
 	}
 
 	override suspend fun fetch(artistName: String, musicBrainzId: String?): ArtistMetadataResult? {

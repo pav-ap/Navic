@@ -17,6 +17,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import paige.navic.core.common.util.Logger
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataFetcher
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataResult
 
 class DeezerMetadataFetcher(
 	private val client: HttpClient

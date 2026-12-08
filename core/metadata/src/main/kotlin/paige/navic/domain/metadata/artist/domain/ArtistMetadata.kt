@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-package paige.navic.domain.metadata.artist
+package paige.navic.domain.metadata.artist.domain
 
 data class ArtistMetadataResult(
 	val imageUrl: String? = null,

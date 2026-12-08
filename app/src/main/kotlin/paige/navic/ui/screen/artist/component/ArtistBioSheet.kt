@@ -21,11 +21,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.koinInject
@@ -34,6 +47,7 @@ import paige.navic.icons.Icons
 import paige.navic.icons.brand.LastFM
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
+import paige.navic.ui.component.dialog.LinkConfirmationDialog
 import paige.navic.ui.component.sheet.ModalBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,6 +63,12 @@ fun ArtistBioSheet(
 	if (!presented || biography.isNullOrBlank()) return
 	val uriHandler = LocalUriHandler.current
 	val preferenceManager = koinInject<PreferenceManager>()
+	var linkToOpen by rememberSaveable { mutableStateOf<String?>(null) }
+	val linkInteractionListener = remember {
+		LinkInteractionListener { link ->
+			(link as? LinkAnnotation.Url)?.let { linkToOpen = it.url }
+		}
+	}
 
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest,
@@ -101,8 +121,12 @@ fun ArtistBioSheet(
 				shape = MaterialTheme.shapes.extraLarge,
 				color = MaterialTheme.colorScheme.surfaceContainerLow
 			) {
+				val linkColor = MaterialTheme.colorScheme.primary
+				val bioText = remember(biography, linkColor, linkInteractionListener) {
+					biography.asAnnotatedBio(linkColor, linkInteractionListener)
+				}
 				Text(
-					text = biography,
+					text = bioText,
 					style = MaterialTheme.typography.bodyMedium.copy(
 						lineHeight = 22.sp
 					),
@@ -132,4 +156,25 @@ fun ArtistBioSheet(
 			}
 		}
 	}
+
+	LinkConfirmationDialog(
+		linkToOpen = linkToOpen,
+		onDismissRequest = { linkToOpen = null }
+	)
+}
+
+private val BIO_HTML_TAG_REGEX = Regex("""<(br|p|b|strong|i|em|u|a)\b""", RegexOption.IGNORE_CASE)
+
+private fun String.asAnnotatedBio(
+	linkColor: Color,
+	linkInteractionListener: LinkInteractionListener
+): AnnotatedString {
+	if (!BIO_HTML_TAG_REGEX.containsMatchIn(this)) return AnnotatedString(this)
+	return AnnotatedString.fromHtml(
+		this,
+		linkStyles = TextLinkStyles(
+			style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+		),
+		linkInteractionListener = linkInteractionListener
+	)
 }

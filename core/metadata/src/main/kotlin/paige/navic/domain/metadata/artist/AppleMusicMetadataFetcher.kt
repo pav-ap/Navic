@@ -24,6 +24,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import paige.navic.core.common.util.HtmlUtils
 import paige.navic.core.common.util.Logger
 import paige.navic.core.common.util.TTLLruCache
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataFetcher
+import paige.navic.domain.metadata.artist.domain.ArtistMetadataResult
 
 class AppleMusicMetadataFetcher(
 	private val client: HttpClient
