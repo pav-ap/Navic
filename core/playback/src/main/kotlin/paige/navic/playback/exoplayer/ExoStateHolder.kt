@@ -383,10 +383,6 @@ class ExoStateHolder(
 					}
 				})
 
-				player.addListener(
-					discordFactory.create(player).also { discordIntegration = it }
-				)
-
 				attachPlayerListeners(player)
 			}
 
@@ -394,15 +390,6 @@ class ExoStateHolder(
 	}
 
 	private fun attachPlayerListeners(player: ExoPlayer) {
-		scrobbleListener = ScrobbleExoListener(
-			player,
-			reachability,
-			syncActions,
-			sessionManager,
-			preferenceManager,
-			scrobbleService
-		)
-
 		exoEqualizerManager = ExoEqualizerManager(equalizerManager, context).apply {
 			player.addListener(this)
 			applyEqualizerMode(equalizerManager.config.value.mode)
@@ -468,6 +455,17 @@ class ExoStateHolder(
 			castPlayer = castPlayer,
 			castController = castController
 		)
+		scrobbleListener = ScrobbleExoListener(
+			routingPlayer,
+			reachability,
+			syncActions,
+			sessionManager,
+			preferenceManager,
+			scrobbleService
+		)
+		discordIntegration = discordFactory.create(routingPlayer).also {
+			routingPlayer.addListener(it)
+		}
 
 		createMediaSession()
 

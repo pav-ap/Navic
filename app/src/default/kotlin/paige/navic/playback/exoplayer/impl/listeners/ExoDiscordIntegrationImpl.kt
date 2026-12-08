@@ -157,9 +157,18 @@ class ExoDiscordIntegrationImpl(val player: Player) : ExoDiscordIntegration {
 		}
 	}
 
+	override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+		launch {
+			setCurrentActivity(if (playWhenReady) currentMediaItem() else null)
+		}
+	}
+
 	override fun release() {
 		scope.cancel()
-		runCatching { client.disconnect() }
+		runCatching {
+			client.clearActivity()
+			client.disconnect()
+		}
 	}
 
 	private fun isIntegrationEnabled() = preferenceManager.enableDiscordIntegration
