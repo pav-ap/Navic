@@ -214,6 +214,19 @@ class AirPlay2Manager(
 		remoteActionHandler = handler
 	}
 
+	private fun handleSessionEnded(error: Throwable?) {
+		Log.i(TAG, "the receiver ended the session${error?.let { ": ${it.message}" } ?: ""}")
+		scope.launch {
+			lock.withLock {
+				if (session == null) return@withLock
+				releasePlayer()
+				connectionState.value = CastConnectionState.Error(
+					"The AirPlay receiver disconnected"
+				)
+			}
+		}
+	}
+
 	private suspend fun armAndAsk(found: AirPlayReceiver) {
 		val stream = AirPlay2Session(
 			receiver = found,
@@ -225,7 +238,7 @@ class AirPlay2Manager(
 			onRemoteVolume = ::handleRemoteVolume,
 			onRemoteSeek = ::seekTo,
 			identityStore = identities,
-			onEnded = { error -> if (error != null) Log.w(TAG, "the session ended", error) }
+			onEnded = ::handleSessionEnded
 		)
 		session = stream
 		runCatching { withContext(Dispatchers.IO) { stream.arm() } }
@@ -271,7 +284,7 @@ class AirPlay2Manager(
 					onRemoteVolume = ::handleRemoteVolume,
 					onRemoteSeek = ::seekTo,
 					identityStore = identities,
-					onEnded = { error -> if (error != null) Log.w(TAG, "the session ended", error) }
+					onEnded = ::handleSessionEnded
 				).also { session = it }
 				withContext(Dispatchers.IO) {
 					if (stream.isRunning) {

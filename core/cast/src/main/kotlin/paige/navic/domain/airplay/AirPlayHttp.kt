@@ -234,7 +234,10 @@ internal class AirPlaySocketChannel(
 	}
 }
 
-internal open class AirPlayProtocolFailure(message: String) : Exception(message)
+internal open class AirPlayProtocolFailure(
+	message: String,
+	val status: Int? = null
+) : Exception(message)
 internal class AirPlayPairingFailure(
 	message: String,
 	val requiresPairingCode: Boolean = false

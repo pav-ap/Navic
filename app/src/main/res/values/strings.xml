@@ -71,6 +71,7 @@
 	<string name="title_select_lyrics">Select lyrics</string>
 	<string name="title_advanced">Advanced transcoding</string>
 	<string name="title_logs">Logs</string>
+	<string name="title_show_airplay_duplicates">Show AirPlay duplicates</string>
 	<string name="title_authentication_method">Auth method</string>
 	<string name="title_palette">Palette</string>
 	<string name="title_theme_mode">Theme mode</string>
@@ -132,6 +133,7 @@
 	<string name="subtitle_trigger_sync">Update the local database of your music library</string>
 	<string name="subtitle_pending_actions">%1$d items waiting for network</string>
 	<string name="subtitle_developer">Debugging, testing, logs</string>
+	<string name="subtitle_show_airplay_duplicates">List the AirPlay 1 entry next to its AirPlay 2 twin for the same device</string>
 	<string name="subtitle_about">App info, version, updates, licences</string>
 	<string name="subtitle_playlist">Playlist</string>
 	<string name="subtitle_enable_scrobbling">Scrobble played tracks to your server and scrobbling services</string>

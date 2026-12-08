@@ -140,6 +140,7 @@ class PreferenceManager(
 	var explicitContentPlayback by preference(ExplicitContentPlayback.Allowed)
 	var autoFillQueue by preference(false)
 	var shushQueueDuplicateDialog by preference(false)
+	var showAirPlayDuplicates by preference(false)
 	var statsCalculationMode by preference(StatsCalculationMode.Duration)
 
 	// navigation bar settings

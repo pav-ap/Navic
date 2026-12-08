@@ -212,6 +212,7 @@ class DlnaManager(
 		pollJob?.cancel()
 		pollJob = scope.launch {
 			var tick = 0
+			var misses = 0
 			var lastTransportState: String? = null
 			var lastTrackUri: String? = null
 			var lastPosition = 0.0
@@ -221,6 +222,18 @@ class DlnaManager(
 				val position = renderer.getPositionInfo()
 				val volume = if (tick % VOLUME_POLL_EVERY == 0) renderer.getVolume() else null
 				tick++
+
+				if (transport == null && position == null) {
+					// a renderer that was powered off stops answering entirely
+					// keep polling briefly in case it is just a dropped packet
+					misses++
+					if (misses >= POLL_MISSES_BEFORE_LOST) {
+						onRendererLost(renderer)
+						return@launch
+					}
+				} else {
+					misses = 0
+				}
 
 				val completed = DlnaProtocol.trackCompleted(
 					previousTransportState = lastTransportState,
@@ -282,6 +295,15 @@ class DlnaManager(
 			return polled
 		}
 		return pending.first
+	}
+
+	private fun onRendererLost(renderer: DlnaRenderer) {
+		if (activeRenderer !== renderer) return
+		Log.w(TAG, "the renderer stopped answering")
+		pendingSeek = null
+		activeRenderer = null
+		connectionLocalAddress = null
+		connectionState.value = CastConnectionState.Error("The DLNA receiver disconnected")
 	}
 
 	override fun disconnect() {
@@ -431,6 +453,7 @@ class DlnaManager(
 		private const val SEARCH_INTERVAL_SECONDS = 5
 		private const val RECEIVE_TIMEOUT_MS = 1_000
 		private const val POLL_INTERVAL_SECONDS = 1
+		private const val POLL_MISSES_BEFORE_LOST = 10
 		private const val VOLUME_POLL_EVERY = 5
 		private const val MAX_DESCRIPTION_BYTES = 256L * 1024L
 

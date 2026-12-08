@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,11 +40,13 @@ import paige.navic.core.ui.component.dialog.FormDialog
 import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.core.ui.component.toolbar.NestedTopBarDefaults
 import paige.navic.designsystem.theme.LocalSizeClass
+import paige.navic.domain.cast.CastController
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 import paige.navic.ui.screen.settings.component.SettingsNavItem
+import paige.navic.ui.screen.settings.component.SettingsToggleItem
 import paige.navic.util.rebirth
 
 @Composable
@@ -54,7 +57,12 @@ fun SettingsDeveloperScreen() {
 	var exceptionConfirmationShown by rememberSaveable { mutableStateOf(false) }
 	val preferenceManager = koinInject<PreferenceManager>()
 	val snackBarManager = koinInject<SnackBarManager>()
+	val castController = koinInject<CastController>()
 	val context = LocalContext.current
+
+	LaunchedEffect(Unit) {
+		castController.setShowAirPlayDuplicates(preferenceManager.showAirPlayDuplicates)
+	}
 
 	Scaffold(
 		topBar = {
@@ -97,6 +105,21 @@ fun SettingsDeveloperScreen() {
 						},
 						content = { Text(stringResource(R.string.title_logs)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 2)
+					)
+				}
+
+				SettingsGroup {
+					SettingsToggleItem(
+						checked = preferenceManager.showAirPlayDuplicates,
+						onCheckedChange = { enabled ->
+							preferenceManager.showAirPlayDuplicates = enabled
+							castController.setShowAirPlayDuplicates(enabled)
+						},
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 1),
+						supportingContent = {
+							Text(stringResource(R.string.subtitle_show_airplay_duplicates))
+						},
+						content = { Text(stringResource(R.string.title_show_airplay_duplicates)) }
 					)
 				}
 

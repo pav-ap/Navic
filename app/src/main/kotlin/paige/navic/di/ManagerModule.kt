@@ -183,7 +183,8 @@ val managerModule = module {
 				get<DlnaManager>(),
 				get<RaopManager>(),
 				get<AirPlay2Manager>()
-			)
+			),
+			showAirPlayDuplicates = get<PreferenceManager>().showAirPlayDuplicates
 		)
 	}
 	singleOf(::LocalMediaServer)

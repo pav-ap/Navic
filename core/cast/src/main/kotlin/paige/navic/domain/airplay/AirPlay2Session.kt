@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -62,6 +63,14 @@ internal class AirPlay2Session(
 
 	@Volatile
 	private var failed = false
+
+	@Volatile
+	private var ended = false
+
+	// some receivers (samsung TVs) answer every MediaRemote /command with 400
+	// while still taking the DMAP metadata, so stop retrying it once it is clear
+	@Volatile
+	private var mediaRemoteSupported = true
 
 	@Volatile
 	private var sentFrames = 0L
@@ -243,9 +252,10 @@ internal class AirPlay2Session(
 				onVolume = onRemoteVolume,
 				onSeek = onRemoteSeek,
 				onClosed = { error ->
-					if (error != null) Log.d(
-						TAG,
-						"the event channel closed: ${error.message}"
+					end(
+						error ?: AirPlayProtocolFailure(
+							"the receiver closed the event channel"
+						)
 					)
 				}
 			).also { it.start() }
@@ -258,7 +268,6 @@ internal class AirPlay2Session(
 		val stream = client.setUpStream(
 			controlPort = controlSocket!!.localPort,
 			sampleRate = sampleRate,
-			channels = channels,
 			framesPerPacket = FRAMES_PER_PACKET,
 			streamKey = streamKey,
 			streamConnectionId = rtspSessionId
@@ -276,6 +285,7 @@ internal class AirPlay2Session(
 		scope.launch { sendAudio() }
 		scope.launch { sendSync() }
 		scope.launch { serveControl() }
+		scope.launch { keepAlive() }
 		scope.launch {
 			runCatching { client.getVolume() }.getOrNull()?.let(onRemoteVolume)
 		}
@@ -284,25 +294,27 @@ internal class AirPlay2Session(
 		}
 		Log.i(TAG, "session set up, data port $dataPort")
 
-		runCatching { client.setSupportedCommands() }
-			.onFailure { Log.w(TAG, "the receiver did not take the supported commands", it) }
-		runCatching { client.setPlaybackState(PLAYBACK_STATE_PLAYING) }
-		runCatching {
-			client.setMediaRemoteNowPlaying(
-				currentTitle,
-				currentArtist,
-				currentAlbum,
-				0.0,
-				0.0,
-				true,
-				currentTrackId,
-				null
-			)
-		}.onFailure { Log.w(TAG, "the receiver did not take the now playing info", it) }
+		runCatching { client.setSupportedCommands() }.onFailure(::noteMediaRemoteFailure)
+		if (mediaRemoteSupported) {
+			runCatching { client.setPlaybackState(PLAYBACK_STATE_PLAYING) }
+				.onFailure(::noteMediaRemoteFailure)
+			runCatching {
+				client.setMediaRemoteNowPlaying(
+					currentTitle,
+					currentArtist,
+					currentAlbum,
+					0.0,
+					0.0,
+					true,
+					currentTrackId,
+					null
+				)
+			}.onFailure(::noteMediaRemoteFailure)
+		}
 
 		if (receiver.features and (1L shl METADATA_TEXT_BIT) != 0L) {
 			runCatching { client.setNowPlaying(title, artist, album, anchorRtp) }
-				.onFailure { Log.w(TAG, "the receiver did not take the track text", it) }
+				.onFailure { noteMetadataFailure("the receiver did not take the track text", it) }
 		}
 		started = true
 	}
@@ -324,20 +336,16 @@ internal class AirPlay2Session(
 		}
 	}
 
-	private suspend fun sendAudio() {
+	private fun sendAudio() {
 		val data = dataSocket ?: return
 		val silence = ByteArray(FRAMES_PER_PACKET * channels * 2)
 		var first = true
-		while (!closed && !failed) {
-			if (paused) {
-				withContext(Dispatchers.IO) {
-					Thread.sleep(PAUSE_POLL_MS)
-				}
-				continue
-			}
-			val payload = audio.tryReceive().getOrNull() ?: silence
+		while (!closed && !failed && !ended) {
+			// keep feeding the socket while paused, some receivers drop the
+			// whole session when the audio stream stays silent for a while
+			val dataPacket = audio.tryReceive().getOrNull() ?: silence
 			if (!anchored) anchor()
-			val alac = AirPlayAlac.frame(payload, 0, FRAMES_PER_PACKET)
+			val alac = AirPlayAlac.frame(dataPacket, 0, FRAMES_PER_PACKET)
 			val packet =
 				AirPlayRtp.audio(sequence, anchorRtp + sentFrames, ssrc, first, alac, streamKey)
 			runCatching { data.send(DatagramPacket(packet, packet.size)) }
@@ -358,7 +366,7 @@ internal class AirPlay2Session(
 	private suspend fun sendSync() {
 		val control = controlSocket ?: return
 		var first = true
-		while (scope.isActive && !closed) {
+		while (scope.isActive && !closed && !ended) {
 			if (anchored) {
 				val played = min(sentFrames, (System.nanoTime() - anchorNanos) * sampleRate / NANOS)
 				val packet = AirPlayRtp.sync(
@@ -403,6 +411,31 @@ internal class AirPlay2Session(
 							again.size
 						)
 					)
+				}
+			}
+		}
+	}
+
+	// the audio and sync sockets are udp, so only the control channel shows
+	// that a receiver walked away
+	private suspend fun keepAlive() {
+		val client = rtsp ?: return
+		var misses = 0
+		while (scope.isActive && !closed && !ended) {
+			delay(KEEPALIVE_INTERVAL_MS.milliseconds)
+			if (closed || ended) return
+			val failure = runCatching { client.getVolume() }.exceptionOrNull()
+			when {
+				failure == null -> misses = 0
+				receiverGone(failure) -> {
+					end(failure)
+					return
+				}
+				// a receiver that was switched off leaves the tcp connection
+				// half open, so it only shows up as repeated timeouts
+				failure is IOException -> {
+					misses++
+					if (misses >= KEEPALIVE_MISSES) end(failure)
 				}
 			}
 		}
@@ -455,12 +488,12 @@ internal class AirPlay2Session(
 		val now = currentRtpTime()
 		if (receiver.features and (1L shl METADATA_TEXT_BIT) != 0L) {
 			runCatching { client.setNowPlaying(title, artist, album, now) }
-				.onFailure { Log.w(TAG, "the receiver did not take the track text", it) }
+				.onFailure { noteMetadataFailure("the receiver did not take the track text", it) }
 		}
 		if (durationSeconds > 0 && receiver.features and (1L shl METADATA_PROGRESS_BIT) != 0L) {
 			val end = now + (durationSeconds * sampleRate).toLong()
 			runCatching { client.setProgress(now, now, end) }
-				.onFailure { Log.w(TAG, "the receiver did not take the progress", it) }
+				.onFailure { noteMetadataFailure("the receiver did not take the progress", it) }
 		}
 		if (coverUrl != null && receiver.features and (1L shl METADATA_ARTWORK_BIT) != 0L) {
 			scope.launch { sendArtwork(client, coverUrl, now) }
@@ -479,31 +512,39 @@ internal class AirPlay2Session(
 		remoteDuration = durationSeconds
 		remotePlaying = playing
 		val client = rtsp ?: return
+		// the manager polls before setup finished, and a POST before RECORD is
+		// answered 454 which used to look like a receiver failure
+		if (!started || ended) return
 		val nowMillis = System.currentTimeMillis()
 		if (!force && nowMillis - lastNowPlayingAt < NOW_PLAYING_INTERVAL_MS) return
 		lastNowPlayingAt = nowMillis
-		runCatching {
-			client.setMediaRemoteNowPlaying(
-				currentTitle,
-				currentArtist,
-				currentAlbum,
-				durationSeconds,
-				positionSeconds,
-				playing,
-				currentTrackId,
-				currentArtwork
-			)
-		}.onFailure { Log.w(TAG, "the receiver did not take the now playing info", it) }
+		if (mediaRemoteSupported) {
+			runCatching {
+				client.setMediaRemoteNowPlaying(
+					currentTitle,
+					currentArtist,
+					currentAlbum,
+					durationSeconds,
+					positionSeconds,
+					playing,
+					currentTrackId,
+					currentArtwork
+				)
+			}.onFailure(::noteMediaRemoteFailure)
+		}
+		if (!mediaRemoteSupported) return
 		val state = if (playing) PLAYBACK_STATE_PLAYING else PLAYBACK_STATE_PAUSED
 		if (state != lastRemotePlaybackState) {
 			lastRemotePlaybackState = state
 			runCatching { client.setPlaybackState(state) }
+				.onFailure(::noteMediaRemoteFailure)
 		}
 	}
 
 	fun updateProgress(positionSeconds: Double, durationSeconds: Double) {
 		updateMediaRemote(positionSeconds, durationSeconds, true)
 		val client = rtsp ?: return
+		if (!started || ended) return
 		if (durationSeconds <= 0.0) return
 		if (receiver.features and (1L shl METADATA_PROGRESS_BIT) == 0L) return
 		val nowMillis = System.currentTimeMillis()
@@ -513,11 +554,13 @@ internal class AirPlay2Session(
 		val start = now - (positionSeconds * sampleRate).toLong()
 		val end = start + (durationSeconds * sampleRate).toLong()
 		runCatching { client.setProgress(start, now, end) }
+			.onFailure { noteMetadataFailure("the receiver did not take the progress", it) }
 	}
 
 	fun seek() {
 		val client = rtsp ?: return
 		runCatching { client.flush(currentRtpTime()) }
+			.onFailure { noteMetadataFailure("the receiver did not take the seek", it) }
 		synchronized(carry) {
 			carrySize = 0
 			drainQueue()
@@ -532,6 +575,7 @@ internal class AirPlay2Session(
 		updateMediaRemote(remotePosition, remoteDuration, false, force = true)
 		val client = rtsp ?: return
 		runCatching { client.flush(currentRtpTime()) }
+			.onFailure { noteMetadataFailure("the receiver did not take the pause", it) }
 		synchronized(carry) {
 			carrySize = 0
 			drainQueue()
@@ -548,9 +592,10 @@ internal class AirPlay2Session(
 
 	fun setVolume(volume: Double) {
 		val client = rtsp ?: return
+		if (!started || ended) return
 		val decibels = AirPlayVolume.toDecibels(volume)
 		runCatching { client.setVolume(decibels) }
-			.onFailure { Log.w(TAG, "the receiver did not take the volume", it) }
+			.onFailure { noteMetadataFailure("the receiver did not take the volume", it) }
 	}
 
 	private fun java.io.InputStream.readAtMost(limit: Int): ByteArray {
@@ -578,7 +623,7 @@ internal class AirPlay2Session(
 		val bytes = loadArtwork(coverUrl) ?: return
 		currentArtwork = bytes
 		runCatching { client.setArtwork(bytes, "image/jpeg", rtpTime) }
-			.onFailure { Log.w(TAG, "could not send the cover", it) }
+			.onFailure { noteMetadataFailure("could not send the cover", it) }
 		updateMediaRemote(remotePosition, remoteDuration, remotePlaying, force = true)
 	}
 
@@ -636,6 +681,50 @@ internal class AirPlay2Session(
 		throw AirPlayProtocolFailure("the event channel refused: ${lastError?.message}")
 	}
 
+	// 400/405/501 mean this receiver does not implement the MediaRemote
+	// /command verbs at all; it still takes the DMAP text and progress
+	private fun mediaRemoteRejected(error: Throwable): Boolean {
+		val status = (error as? AirPlayProtocolFailure)?.status ?: return false
+		return status == 400 || status == 405 || status == 501
+	}
+
+	// 454 session not found, 453 not enough bandwidth, 403 auth: retrying is
+	// pointless, the receiver already dropped the session
+	private fun receiverGone(error: Throwable): Boolean {
+		val status = (error as? AirPlayProtocolFailure)?.status ?: return false
+		return status == 403 || status == 453 || status == 454
+	}
+
+	private fun noteMediaRemoteFailure(error: Throwable) {
+		when {
+			receiverGone(error) -> end(error)
+			mediaRemoteRejected(error) -> {
+				if (mediaRemoteSupported) {
+					Log.i(TAG, "the receiver rejects MediaRemote commands, using DMAP only")
+				}
+				mediaRemoteSupported = false
+			}
+
+			else -> Log.d(TAG, "MediaRemote update failed: ${error.message}")
+		}
+	}
+
+	private fun noteMetadataFailure(message: String, error: Throwable) {
+		if (receiverGone(error)) {
+			end(error)
+		} else {
+			Log.d(TAG, "$message: ${error.message}")
+		}
+	}
+
+	private fun end(error: Throwable?) {
+		if (ended || closed) return
+		ended = true
+		failed = true
+		Log.i(TAG, "the receiver ended the session: ${error?.message ?: "closed"}")
+		onEnded(error)
+	}
+
 	override fun close() {
 		if (closed) return
 		closed = true
@@ -667,13 +756,13 @@ internal class AirPlay2Session(
 		private const val NOW_PLAYING_INTERVAL_MS = 1_000L
 		private const val PLAYBACK_STATE_PLAYING = 1
 		private const val PLAYBACK_STATE_PAUSED = 2
-		private const val PAUSE_POLL_MS = 40L
 		private const val AUDIO_QUEUE_PACKETS = 512
 		private const val SYNC_INTERVAL_MS = 1_000L
+		private const val KEEPALIVE_INTERVAL_MS = 10_000L
+		private const val KEEPALIVE_MISSES = 3
 		private const val UDP_TIMEOUT_MS = 400
 		private const val CONNECT_TIMEOUT_MS = 5_000
 		private const val EVENT_ATTEMPTS = 4
-		private const val IDLE_SILENCE_SECONDS = 30L
 		private const val NANOS = 1_000_000_000L
 		private const val TAG = "AirPlay2Session"
 		private const val SENDER_MODEL = "iPhone14,2"
@@ -801,7 +890,6 @@ internal class AirPlayRtsp(
 	fun setUpStream(
 		controlPort: Int,
 		sampleRate: Int,
-		channels: Int,
 		framesPerPacket: Int,
 		streamKey: ByteArray,
 		streamConnectionId: Long
@@ -953,7 +1041,8 @@ internal class AirPlayRtsp(
 					} +
 					response.body.takeIf { it.isNotEmpty() }?.let {
 						": ${String(it, Charsets.UTF_8).take(160)}"
-					}.orEmpty()
+					}.orEmpty(),
+				response.status
 			)
 		}
 		return response

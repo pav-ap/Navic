@@ -25,10 +25,12 @@ import kotlinx.coroutines.flow.stateIn
  */
 class CastController(
 	private val managers: List<CastManager>,
-	private val probes: List<CastProbe> = emptyList()
+	private val probes: List<CastProbe> = emptyList(),
+	showAirPlayDuplicates: Boolean = false
 ) {
 	private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 	private val activeManager = MutableStateFlow<CastManager?>(null)
+	private val showDuplicates = MutableStateFlow(showAirPlayDuplicates)
 
 	val remoteActions = MutableSharedFlow<CastRemoteAction>(extraBufferCapacity = 16)
 
@@ -39,9 +41,18 @@ class CastController(
 	}
 
 	val devices: StateFlow<List<CastDevice>> = combine(
-		managers.map { it.devices }
-	) { lists: Array<List<CastDevice>> -> lists.flatMap { it }.withoutAirPlay1Duplicates() }
+		combine(managers.map { it.devices }) { lists: Array<List<CastDevice>> ->
+			lists.flatMap { it }
+		},
+		showDuplicates
+	) { all, show -> if (show) all else all.withoutAirPlay1Duplicates() }
 		.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+	// airplay 1 and 2 advertise the same receiver, only the airplay 2 entry is
+	// listed unless this is set
+	fun setShowAirPlayDuplicates(show: Boolean) {
+		showDuplicates.value = show
+	}
 
 	@OptIn(ExperimentalCoroutinesApi::class)
 	val connectionState: StateFlow<CastConnectionState> = activeManager

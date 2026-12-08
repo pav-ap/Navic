@@ -8,10 +8,13 @@ package paige.navic.domain.cast
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
-import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -48,7 +51,6 @@ import java.net.SocketException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.roundToInt
 
 // dlna thumbnail profile is 160x160 max, so ask for a little supersampling
 private const val DLNA_ARTWORK_SIZE = 320
@@ -564,16 +566,16 @@ class LocalMediaServer(
 		}
 	}
 
+	// receivers draw the artwork into a square frame and stretch whatever they
+	// get, so fit the whole cover into a 1:1 frame (padding, never cropping)
 	private fun ByteArray.toDlnaThumbnail(target: Int = DLNA_ARTWORK_MAX): ByteArray? {
 		val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
 		BitmapFactory.decodeByteArray(this, 0, size, bounds)
 		if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
 		var sample = 1
-		while (
-			bounds.outWidth / (sample * 2) >= target ||
-			bounds.outHeight / (sample * 2) >= target
-		) {
+		val longest = maxOf(bounds.outWidth, bounds.outHeight)
+		while (longest / (sample * 2) >= target) {
 			sample *= 2
 		}
 
@@ -583,17 +585,25 @@ class LocalMediaServer(
 			size,
 			BitmapFactory.Options().apply { inSampleSize = sample }
 		) ?: return null
-		val scale = target.toFloat() / maxOf(bitmap.width, bitmap.height)
-		val scaled = if (scale < 1f) {
-			bitmap.scale(
-				(bitmap.width * scale).roundToInt().coerceAtLeast(1),
-				(bitmap.height * scale).roundToInt().coerceAtLeast(1)
+
+		val frame = fitArtworkFrame(bitmap.width, bitmap.height, target)
+		val square = Bitmap.createBitmap(frame.side, frame.side, Bitmap.Config.ARGB_8888)
+		Canvas(square).apply {
+			drawColor(Color.BLACK)
+			drawBitmap(
+				bitmap,
+				null,
+				Rect(
+					frame.left,
+					frame.top,
+					frame.left + frame.width,
+					frame.top + frame.height
+				),
+				Paint(Paint.FILTER_BITMAP_FLAG)
 			)
-		} else {
-			bitmap
 		}
 		return ByteArrayOutputStream().use { out ->
-			scaled.compress(Bitmap.CompressFormat.JPEG, DLNA_ARTWORK_QUALITY, out)
+			square.compress(Bitmap.CompressFormat.JPEG, DLNA_ARTWORK_QUALITY, out)
 			out.toByteArray()
 		}
 	}
