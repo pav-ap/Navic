@@ -6,10 +6,7 @@
 
 package paige.navic.ui.screen.artist.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,29 +14,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import paige.navic.R
 import paige.navic.database.entity.DownloadStatus
-import paige.navic.designsystem.theme.defaultFont
-import paige.navic.icons.Icons
-import paige.navic.icons.filled.Play
-import paige.navic.icons.outlined.Shuffle
-import paige.navic.ui.component.common.DownloadActionIcon
+import paige.navic.ui.component.common.DownloadActionButton
+import paige.navic.ui.component.common.PlayButton
+import paige.navic.ui.component.common.ShuffleButton
 
 @Composable
 fun ArtistActionButtons(
@@ -60,24 +45,44 @@ fun ArtistActionButtons(
 		horizontalArrangement = Arrangement.spacedBy(12.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {
+		val playButton: @Composable (Modifier) -> Unit = { playModifier ->
+			PlayButton(
+				onClick = onPlay,
+				enabled = playEnabled,
+				modifier = playModifier,
+				shape = CircleShape,
+				colors = ButtonDefaults.buttonColors(
+					containerColor = MaterialTheme.colorScheme.primary,
+					contentColor = MaterialTheme.colorScheme.onPrimary,
+					disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+					disabledContentColor = MaterialTheme.colorScheme.onPrimary
+				),
+				iconSize = 25.dp,
+				iconPaddingEnd = 3.dp,
+				textStyle = MaterialTheme.typography.labelLarge,
+				fontSize = 16.sp,
+				autoSize = false
+			)
+		}
+
 		if (showDownloadButton) {
 			ShuffleButton(
 				onClick = onPlayShuffled,
 				enabled = playEnabled,
-				modifier = Modifier.size(width = 52.dp, height = 44.dp)
+				modifier = Modifier.size(width = 52.dp, height = 44.dp),
+				showLabel = false,
+				shape = CircleShape,
+				contentPadding = PaddingValues(0.dp),
+				iconSize = 22.dp
 			)
-			PlayButton(
-				onClick = onPlay,
-				enabled = playEnabled,
-				modifier = Modifier
+			playButton(
+				Modifier
 					.weight(1f)
 					.height(56.dp)
 			)
 		} else {
-			PlayButton(
-				onClick = onPlay,
-				enabled = playEnabled,
-				modifier = Modifier
+			playButton(
+				Modifier
 					.weight(1f)
 					.height(56.dp)
 			)
@@ -87,21 +92,17 @@ fun ArtistActionButtons(
 				modifier = Modifier
 					.weight(1f)
 					.height(56.dp),
-				showLabel = true
+				showLabel = true,
+				shape = CircleShape,
+				contentPadding = PaddingValues(0.dp),
+				iconSize = 25.dp,
+				iconPaddingEnd = 3.dp
 			)
 		}
 
 		if (showDownloadButton) {
-			OutlinedButton(
-				modifier = Modifier.size(width = 52.dp, height = 44.dp),
-				onClick = {
-					when (downloadStatus) {
-						DownloadStatus.NOT_DOWNLOADED, DownloadStatus.FAILED -> onDownload()
-						DownloadStatus.DOWNLOADING -> onCancelDownload()
-						DownloadStatus.DOWNLOADED -> onDeleteDownload()
-					}
-				},
-				shape = CircleShape,
+			DownloadActionButton(
+				status = downloadStatus,
 				enabled = when (downloadStatus) {
 					DownloadStatus.DOWNLOADING,
 					DownloadStatus.DOWNLOADED,
@@ -109,95 +110,12 @@ fun ArtistActionButtons(
 
 					DownloadStatus.NOT_DOWNLOADED -> playEnabled
 				},
-				contentPadding = PaddingValues(0.dp)
-			) {
-				DownloadActionIcon(downloadStatus, strokeWidth = 2.5.dp)
-			}
-		}
-	}
-}
-
-@Composable
-private fun PlayButton(
-	onClick: () -> Unit,
-	enabled: Boolean,
-	modifier: Modifier = Modifier
-) {
-	Box(
-		modifier = modifier
-			.clip(CircleShape)
-			.background(
-				if (enabled) MaterialTheme.colorScheme.primary
-				else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-			)
-			.clickable(enabled = enabled) {
-				onClick()
-			}
-			.semantics { role = Role.Button },
-		contentAlignment = Alignment.Center
-	) {
-		Row(
-			verticalAlignment = Alignment.CenterVertically,
-			horizontalArrangement = Arrangement.spacedBy(3.dp)
-		) {
-			Icon(
-				Icons.Filled.Play,
-				contentDescription = null,
-				tint = MaterialTheme.colorScheme.onPrimary,
-				modifier = Modifier.size(25.dp)
-			)
-			Text(
-				stringResource(R.string.action_play),
-				style = MaterialTheme.typography.labelLarge,
-				color = MaterialTheme.colorScheme.onPrimary,
-				fontWeight = FontWeight.SemiBold,
-				fontSize = 16.sp,
-				fontFamily = defaultFont(round = 100f)
-			)
-		}
-	}
-}
-
-@Composable
-private fun ShuffleButton(
-	onClick: () -> Unit,
-	enabled: Boolean,
-	modifier: Modifier = Modifier,
-	showLabel: Boolean = false
-) {
-	OutlinedButton(
-		modifier = modifier,
-		onClick = onClick,
-		shape = CircleShape,
-		enabled = enabled,
-		contentPadding = PaddingValues(0.dp)
-	) {
-		if (showLabel) {
-			Row(
-				verticalAlignment = Alignment.CenterVertically,
-				horizontalArrangement = Arrangement.spacedBy(3.dp)
-			) {
-				Icon(
-					imageVector = Icons.Outlined.Shuffle,
-					contentDescription = null,
-					modifier = Modifier.size(25.dp)
-				)
-				Text(
-					stringResource(R.string.action_shuffle),
-					maxLines = 1,
-					autoSize = TextAutoSize.StepBased(
-						minFontSize = 1.sp,
-						maxFontSize = 15.sp
-					),
-					fontWeight = FontWeight.SemiBold,
-					fontFamily = defaultFont(round = 100f)
-				)
-			}
-		} else {
-			Icon(
-				imageVector = Icons.Outlined.Shuffle,
-				contentDescription = stringResource(R.string.action_shuffle),
-				modifier = Modifier.size(22.dp)
+				onDownload = onDownload,
+				onCancelDownload = onCancelDownload,
+				onDeleteDownload = onDeleteDownload,
+				modifier = Modifier.size(width = 52.dp, height = 44.dp),
+				shape = CircleShape,
+				strokeWidth = 2.5.dp
 			)
 		}
 	}

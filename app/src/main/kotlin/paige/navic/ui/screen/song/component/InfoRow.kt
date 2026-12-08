@@ -6,17 +6,22 @@
 
 package paige.navic.ui.screen.song.component
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import paige.navic.R
 import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
 
 @Composable
 fun SongDetailScreenInfoRow(
@@ -48,4 +53,23 @@ fun SongDetailScreenInfoRow(
 			clipboard.setText(AnnotatedString(value))
 		}
 	)
+}
+
+@Composable
+fun SongDetailScreenInfoList(info: List<Pair<Int, String?>>) {
+	Column(
+		modifier = Modifier.fillMaxWidth(),
+		verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.segmentedGap())
+	) {
+		info.forEachIndexed { index, (key, value) ->
+			SongDetailScreenInfoRow(
+				key = stringResource(key),
+				value = value,
+				shapes = SegmentedListItemDefaults.segmentedShapes(
+					index = index,
+					count = info.count()
+				)
+			)
+		}
+	}
 }

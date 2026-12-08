@@ -20,7 +20,6 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,30 +27,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 import paige.navic.core.common.util.toHoursMinutesSeconds
 import paige.navic.core.ui.component.MarqueeText
 import paige.navic.core.ui.component.SegmentedListItem
 import paige.navic.core.ui.component.SegmentedListItemDefaults
 import paige.navic.core.ui.component.SwipeToDismissBox
 import paige.navic.database.entity.DownloadEntity
-import paige.navic.database.entity.DownloadStatus
-import paige.navic.domain.manager.session.DownloadManager
-import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
-import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.DomainSong
-import paige.navic.domain.model.settings.ExplicitContentPlayback
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.SdCard
-import paige.navic.playback.PlayerRepository
-import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
 import paige.navic.ui.component.common.QueueSwipeBackground
 import paige.navic.ui.component.common.SmallRatingRow
 import paige.navic.ui.component.common.SongRowIndicators
 import paige.navic.ui.component.common.SongTitle
+import paige.navic.ui.component.common.rememberSongRowState
 import paige.navic.ui.component.dialog.QueueDuplicateActionDialog
 import paige.navic.ui.component.dialog.rememberQueueDuplicateAction
 import paige.navic.ui.util.buildSongInfoString
@@ -70,22 +61,7 @@ fun CollectionDetailScreenSongRow(
 	download: DownloadEntity? = null,
 	showArtist: Boolean = true
 ) {
-	val preferenceManager = koinInject<PreferenceManager>()
-	val reachability = koinInject<ReachabilityFlow>()
-	val isReachable by reachability.isReachable.collectAsStateWithLifecycle()
-
-	val player = koinInject<PlayerRepository>()
-	val playerState by player.uiState.collectAsStateWithLifecycle()
-	val downloadManager = koinInject<DownloadManager>()
-	val unavailableSongs by downloadManager.unavailableSongs.collectAsStateWithLifecycle()
-	val progressBySong by downloadManager.progressBySong.collectAsStateWithLifecycle()
-
-	val isDownloaded = download?.status == DownloadStatus.DOWNLOADED
-	val isDownloadUnavailable = isDownloaded && song.id in unavailableSongs
-	val isCurrentTrack = playerState.currentSong?.id == song.id
-	val isExplicit = song.explicitStatus == DomainExplicitStatus.Explicit
-		&& preferenceManager.explicitContentPlayback != ExplicitContentPlayback.Allowed
-	val maybeUnavailable = !isReachable && !isDownloaded
+	val state = rememberSongRowState(song = song, download = download)
 
 	val dismissState = rememberSwipeToDismissBoxState()
 	val scope = rememberCoroutineScope()
@@ -95,7 +71,7 @@ fun CollectionDetailScreenSongRow(
 	SwipeToDismissBox(
 		modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
 		state = dismissState,
-		gesturesEnabled = !isExplicit,
+		gesturesEnabled = !state.isExplicit,
 		onDismiss = {
 			if (it == SwipeToDismissBoxValue.StartToEnd) {
 				queueDuplicateAction.request(playNext = false, action = onAddToQueue)
@@ -114,7 +90,7 @@ fun CollectionDetailScreenSongRow(
 	) {
 		SegmentedListItem(
 			modifier = Modifier.heightIn(69.dp), // navic gone sexual
-			enabled = !isExplicit,
+			enabled = !state.isExplicit,
 			contentPadding = PaddingValues(14.dp),
 			onClick = onClick,
 			onLongClick = onLongClick,
@@ -165,13 +141,13 @@ fun CollectionDetailScreenSongRow(
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					SongRowIndicators(
 						download = download,
-						downloadProgress = progressBySong[song.id]?.percent,
+						downloadProgress = state.downloadProgress,
 						isStarred = isStarred,
-						isExplicit = isExplicit,
-						maybeUnavailable = maybeUnavailable,
-						isDownloadUnavailable = isDownloadUnavailable,
-						isCurrentTrack = isCurrentTrack,
-						isPlaying = !playerState.isPaused,
+						isExplicit = state.isExplicit,
+						maybeUnavailable = state.maybeUnavailable,
+						isDownloadUnavailable = state.isDownloadUnavailable,
+						isCurrentTrack = state.isCurrentTrack,
+						isPlaying = state.isPlaying,
 						starSpacing = 6.dp,
 						storageUnavailableIcon = Icons.Outlined.SdCard
 					)

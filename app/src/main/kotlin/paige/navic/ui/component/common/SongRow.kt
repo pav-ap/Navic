@@ -12,22 +12,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ListItem
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import paige.navic.core.ui.component.MarqueeText
 import paige.navic.database.entity.DownloadEntity
-import paige.navic.database.entity.DownloadStatus
-import paige.navic.domain.manager.session.DownloadManager
-import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
-import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.DomainSong
-import paige.navic.domain.model.settings.ExplicitContentPlayback
-import paige.navic.playback.PlayerRepository
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.util.buildSongInfoString
 
@@ -40,28 +32,15 @@ fun SongRow(
 	download: DownloadEntity? = null
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
-	val reachability = koinInject<ReachabilityFlow>()
-	val isReachable by reachability.isReachable.collectAsStateWithLifecycle()
-	val player = koinInject<PlayerRepository>()
-	val playerState by player.uiState.collectAsStateWithLifecycle()
-	val downloadManager = koinInject<DownloadManager>()
-	val unavailableSongs by downloadManager.unavailableSongs.collectAsStateWithLifecycle()
-	val progressBySong by downloadManager.progressBySong.collectAsStateWithLifecycle()
-
-	val isDownloaded = download?.status == DownloadStatus.DOWNLOADED
-	val isDownloadUnavailable = isDownloaded && song.id in unavailableSongs
-	val isCurrentTrack = playerState.currentSong?.id == song.id
-	val isExplicit = song.explicitStatus == DomainExplicitStatus.Explicit
-		&& preferenceManager.explicitContentPlayback != ExplicitContentPlayback.Allowed
-	val maybeUnavailable = !isReachable && !isDownloaded
+	val state = rememberSongRowState(song = song, download = download)
 
 	ListItem(
 		modifier = modifier
 			.width(400.dp)
-			.alpha(if (isExplicit) .5f else 1f),
+			.alpha(if (state.isExplicit) .5f else 1f),
 		onClick = onClick,
 		onLongClick = onLongClick,
-		enabled = !isExplicit,
+		enabled = !state.isExplicit,
 		verticalAlignment = Alignment.CenterVertically,
 		content = {
 			SongTitle(song = song, marquee = false, maxLines = 2)
@@ -91,13 +70,13 @@ fun SongRow(
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				SongRowIndicators(
 					download = download,
-					downloadProgress = progressBySong[song.id]?.percent,
+					downloadProgress = state.downloadProgress,
 					isStarred = song.starredAt != null,
-					isExplicit = isExplicit,
-					maybeUnavailable = maybeUnavailable,
-					isDownloadUnavailable = isDownloadUnavailable,
-					isCurrentTrack = isCurrentTrack,
-					isPlaying = !playerState.isPaused
+					isExplicit = state.isExplicit,
+					maybeUnavailable = state.maybeUnavailable,
+					isDownloadUnavailable = state.isDownloadUnavailable,
+					isCurrentTrack = state.isCurrentTrack,
+					isPlaying = state.isPlaying
 				)
 			}
 		}

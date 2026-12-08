@@ -7,16 +7,14 @@
 package paige.navic.ui.screen.settings.dialog
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,9 +30,9 @@ import paige.navic.core.ui.util.draggableItems
 import paige.navic.core.ui.util.rememberDraggableListState
 import paige.navic.domain.model.state.UiState
 import paige.navic.ui.component.common.ErrorBox
-import paige.navic.ui.component.sheet.ModalBottomSheet
 import paige.navic.ui.component.sheet.SheetDragHandle
 import paige.navic.ui.screen.settings.component.DraggableProviderRow
+import paige.navic.ui.screen.settings.component.ProviderListSheet
 import paige.navic.ui.screen.settings.viewmodel.LyricsPriorityViewModel
 import paige.navic.ui.util.label
 
@@ -56,7 +54,9 @@ fun LyricsPrioritySheet(
 		haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
 	}
 
-	ModalBottomSheet(
+	ProviderListSheet(
+		title = stringResource(R.string.title_lyric_providers),
+		subtitle = stringResource(R.string.info_lyric_provider_disclaimer),
 		onDismissRequest = onDismissRequest,
 		dragHandle = {
 			SheetDragHandle()
@@ -70,25 +70,17 @@ fun LyricsPrioritySheet(
 					bottom = 8.dp
 				)
 			)
-		}
+		},
+		contentPadding = PaddingValues(0.dp),
+		verticalArrangement = Arrangement.Top,
+		headerSpacing = 16.dp,
+		trailingSpacer = false
 	) {
-		Text(
-			text = stringResource(R.string.title_lyric_providers),
-			style = MaterialTheme.typography.titleLarge
-		)
-		Text(
-			text = stringResource(R.string.info_lyric_provider_disclaimer),
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant
-		)
-
-		Spacer(Modifier.height(16.dp))
-
-		when (state) {
-			is UiState.Loading -> return@ModalBottomSheet
-			is UiState.Error -> ErrorBox(state as UiState.Error)
+		when (val currentState = state) {
+			is UiState.Loading -> Unit
+			is UiState.Error -> ErrorBox(currentState)
 			is UiState.Success -> {
-				val config = (state as UiState.Success).data
+				val config = currentState.data
 				LazyColumn(
 					modifier = Modifier
 						.fillMaxWidth()
