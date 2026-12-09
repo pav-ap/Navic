@@ -229,6 +229,7 @@
 	<string name="option_sort_by_genre">By genre</string>
 	<string name="option_sort_year">Year</string>
 	<string name="option_sort_playlist_by_name">By name</string>
+	<string name="option_sort_playlist_date_modified">Date modified</string>
 	<string name="option_sort_playlist_date_added">Date added</string>
 	<string name="option_sort_playlist_duration">Duration</string>
 	<string name="option_sort_ascending">Ascending</string>

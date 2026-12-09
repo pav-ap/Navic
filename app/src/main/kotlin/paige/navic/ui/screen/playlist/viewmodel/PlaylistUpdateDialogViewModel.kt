@@ -12,9 +12,11 @@ import paige.navic.R
 import paige.navic.database.dao.PlaylistDao
 import paige.navic.database.entity.PlaylistSongCrossRef
 import paige.navic.database.mapper.toDomainModel
+import paige.navic.database.query.toSqlQuery
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.DomainPlaylist
+import paige.navic.domain.model.DomainPlaylistListType
 import paige.navic.domain.model.state.UiState
 import paige.navic.ui.viewmodel.AsyncViewModel
 
@@ -42,9 +44,9 @@ class PlaylistUpdateDialogViewModel(
 
 	fun refreshResults() = execute {
 		PlaylistUpdateViewState(
-			playlists = playlistDao.getAllPlaylists()
-				.map { it.toDomainModel() }
-				.filter { it.id != playlistToExclude }
+			playlists = playlistDao
+				.getPlaylistIdsByQuery(DomainPlaylistListType.DateModified.toSqlQuery())
+				.mapNotNull { playlistDao.getPlaylistById(it)?.toDomainModel() }
 		)
 	}
 

@@ -39,6 +39,7 @@ fun PlaylistListScreenSortButton(
 				stringResource(
 					when (it) {
 						DomainPlaylistListType.Name -> R.string.option_sort_playlist_by_name
+						DomainPlaylistListType.DateModified -> R.string.option_sort_playlist_date_modified
 						DomainPlaylistListType.DateAdded -> R.string.option_sort_playlist_date_added
 						DomainPlaylistListType.Duration -> R.string.option_sort_playlist_duration
 						DomainPlaylistListType.Random -> R.string.option_sort_random

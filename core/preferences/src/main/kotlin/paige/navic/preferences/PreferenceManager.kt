@@ -178,7 +178,7 @@ class PreferenceManager(
 
 	var artistSortType by preference(DomainArtistListType.AlphabeticalByName)
 
-	var playlistSortType by preference(DomainPlaylistListType.Name)
+	var playlistSortType by preference(DomainPlaylistListType.DateModified)
 	var playlistSortReversed by preference(false)
 
 	// these values are bitmasks of `DomainFilter`
