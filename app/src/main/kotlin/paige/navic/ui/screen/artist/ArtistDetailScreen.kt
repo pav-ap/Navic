@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -69,14 +68,12 @@ import paige.navic.core.common.util.AppIntents
 import paige.navic.core.navigation.LocalNavStack
 import paige.navic.core.navigation.Screen
 import paige.navic.core.ui.component.PullToRefreshBox
-import paige.navic.core.ui.component.SyncProgressBar
 import paige.navic.database.entity.DownloadStatus
 import paige.navic.database.entity.toQueueSong
 import paige.navic.designsystem.theme.NavicTheme
 import paige.navic.domain.manager.runtime.ShortcutManager
 import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.manager.session.SessionManager
-import paige.navic.domain.manager.session.SyncManager
 import paige.navic.domain.manager.session.supportsDownloads
 import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongListType
@@ -111,14 +108,11 @@ import paige.navic.ui.screen.library.dialog.LibraryDialogViewModel
 import paige.navic.ui.util.label
 import paige.navic.ui.util.rememberColorSchemeFromCoverArt
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ArtistDetailScreen(
 	artistId: String
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
-	val syncManager = koinInject<SyncManager>()
-	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
 
 	val viewModel = koinViewModel<ArtistDetailViewModel>(
 		key = artistId,
@@ -475,11 +469,6 @@ fun ArtistDetailScreen(
 						}
 					}
 				}
-
-				SyncProgressBar(
-					modifier = Modifier.align(Alignment.TopCenter),
-					visible = syncState.isSyncing
-				)
 			}
 
 			LibraryDialogHost(
