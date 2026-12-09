@@ -615,7 +615,7 @@
 	<string name="info_server_is_opensubsonic">Is OpenSubsonic?</string>
 	<string name="info_server_info">Server information</string>
 	<string name="info_supported_server_extensions">Supported server extensions</string>
-	<string name="info_server_version">Server version</string>
+	<string name="info_server_version">Subsonic version</string>
 	<string name="info_status_idle">Idle</string>
 	<string name="info_status_calculating">Calculating…</string>
 	<string name="info_status_downloading">Download in progress…</string>
