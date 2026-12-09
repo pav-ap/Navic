@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -79,6 +83,7 @@ fun CustomQualityOptions(
 	var bitrateInput by remember {
 		mutableStateOf(if (maxBitrate > 0) maxBitrate.toString() else "")
 	}
+	var formatDialogOpen by rememberSaveable { mutableStateOf(false) }
 
 	Column(
 		modifier = Modifier.padding(16.dp),
@@ -100,14 +105,31 @@ fun CustomQualityOptions(
 			singleLine = true
 		)
 
-		OutlinedTextField(
-			value = format,
-			onValueChange = onFormatChanged,
-			label = { Text(formatLabel) },
-			supportingText = formatSupportingText?.let { { Text(it) } },
-			modifier = Modifier.fillMaxWidth(),
-			enabled = enabled,
-			singleLine = true
+		ExposedDropdownMenuBox(
+			expanded = false,
+			onExpandedChange = { formatDialogOpen = true }
+		) {
+			OutlinedTextField(
+				value = format,
+				onValueChange = onFormatChanged,
+				label = { Text(formatLabel) },
+				supportingText = formatSupportingText?.let { { Text(it) } },
+				trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(false) },
+				modifier = Modifier
+					.fillMaxWidth()
+					.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+				enabled = enabled,
+				singleLine = true,
+				readOnly = true
+			)
+		}
+	}
+
+	if (formatDialogOpen) {
+		QualityFormatDialog(
+			format = format,
+			onFormatChanged = onFormatChanged,
+			onDismissRequest = { formatDialogOpen = false }
 		)
 	}
 }
@@ -135,6 +157,8 @@ fun CustomQualityOptions(
 	var cellularBitrateInput by remember {
 		mutableStateOf(if (cellularMaxBitrate > 0) cellularMaxBitrate.toString() else "")
 	}
+	var wifiFormatDialogOpen by rememberSaveable { mutableStateOf(false) }
+	var cellularFormatDialogOpen by rememberSaveable { mutableStateOf(false) }
 
 	Column(
 		modifier = Modifier.padding(16.dp),
@@ -163,14 +187,23 @@ fun CustomQualityOptions(
 			singleLine = true
 		)
 
-		OutlinedTextField(
-			value = wifiFormat,
-			onValueChange = onWifiFormatChanged,
-			label = { Text(formatLabel) },
-			modifier = Modifier.fillMaxWidth(),
-			enabled = enabled,
-			singleLine = true
-		)
+		ExposedDropdownMenuBox(
+			expanded = false,
+			onExpandedChange = { wifiFormatDialogOpen = true }
+		) {
+			OutlinedTextField(
+				value = wifiFormat,
+				onValueChange = onWifiFormatChanged,
+				label = { Text(formatLabel) },
+				trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(false) },
+				modifier = Modifier
+					.fillMaxWidth()
+					.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+				enabled = enabled,
+				singleLine = true,
+				readOnly = true
+			)
+		}
 
 		Text(buildString {
 			append(stringResource(R.string.title_cellular))
@@ -195,14 +228,39 @@ fun CustomQualityOptions(
 			singleLine = true
 		)
 
-		OutlinedTextField(
-			value = cellularFormat,
-			onValueChange = onCellularFormatChanged,
-			label = { Text(formatLabel) },
-			supportingText = formatSupportingText?.let { { Text(it) } },
-			modifier = Modifier.fillMaxWidth(),
-			enabled = enabled,
-			singleLine = true
+		ExposedDropdownMenuBox(
+			expanded = false,
+			onExpandedChange = { cellularFormatDialogOpen = true }
+		) {
+			OutlinedTextField(
+				value = cellularFormat,
+				onValueChange = onCellularFormatChanged,
+				label = { Text(formatLabel) },
+				supportingText = formatSupportingText?.let { { Text(it) } },
+				trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(false) },
+				modifier = Modifier
+					.fillMaxWidth()
+					.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+				enabled = enabled,
+				singleLine = true,
+				readOnly = true
+			)
+		}
+	}
+
+	if (wifiFormatDialogOpen) {
+		QualityFormatDialog(
+			format = wifiFormat,
+			onFormatChanged = onWifiFormatChanged,
+			onDismissRequest = { wifiFormatDialogOpen = false }
+		)
+	}
+
+	if (cellularFormatDialogOpen) {
+		QualityFormatDialog(
+			format = cellularFormat,
+			onFormatChanged = onCellularFormatChanged,
+			onDismissRequest = { cellularFormatDialogOpen = false }
 		)
 	}
 }
