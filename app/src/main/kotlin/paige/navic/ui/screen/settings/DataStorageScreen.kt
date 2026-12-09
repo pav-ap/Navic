@@ -58,6 +58,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
 import paige.navic.core.common.util.toFileSize
 import paige.navic.core.navigation.LocalNavStack
+import paige.navic.ui.theme.CoverArtColorCache
 import paige.navic.core.navigation.Screen
 import paige.navic.core.ui.component.SegmentedListButton
 import paige.navic.core.ui.component.SegmentedListButtonDefaults
@@ -639,6 +640,7 @@ fun SettingsDataStorageScreen() {
 					SegmentedListItem(
 						onClick = {
 							imageLoader.memoryCache?.clear()
+							CoverArtColorCache.clear()
 							scope.launch(Dispatchers.IO) {
 								imageLoader.diskCache?.clear()
 								imageCacheSizeMb = "0 MB"
