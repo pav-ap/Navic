@@ -183,9 +183,15 @@ class ArtistMetadataService(
 			if (bytes.isEmpty()) return null
 
 			val coverId = "ar_${artistName.xxHash32()}"
-			val bucket = preferenceManager.coverArtQuality.value
-			val saved = storageManager.saveCoverArt(coverId, bytes, bucket)
-			if (saved) {
+			val userBucket = preferenceManager.coverArtQuality.value
+			val buckets = setOf(userBucket, 4096, 1024, 512)
+			var anySaved = false
+			for (size in buckets) {
+				if (storageManager.saveCoverArt(coverId, bytes, size)) {
+					anySaved = true
+				}
+			}
+			if (anySaved) {
 				coilSingleton.clearMemoryCache()
 				coverId
 			} else {

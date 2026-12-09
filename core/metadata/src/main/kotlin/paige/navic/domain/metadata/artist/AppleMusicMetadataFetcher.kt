@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import paige.navic.core.common.util.HtmlUtils
@@ -190,46 +191,85 @@ class AppleMusicMetadataFetcher(
 		val jsonLd = parseJsonLd(html)
 		if (jsonLd != null) {
 			if (!jsonLd.description.isNullOrBlank()) {
-				val cleaned = paige.navic.core.common.util.HtmlUtils.cleanBiographyHtml(jsonLd.description)
+				val cleaned = HtmlUtils.cleanBiographyHtml(jsonLd.description)
 				if (!isPlaceholderBiography(cleaned)) {
 					bio = cleaned
 				}
 			}
-			if (!jsonLd.imageUrl.isNullOrBlank() && !isPlaceholderImage(jsonLd.imageUrl)) {
-				imageUrl = jsonLd.imageUrl
-			}
+			imageUrl = formatAppleMusicImageUrl(jsonLd.imageUrl)
 		}
 
 		if (imageUrl.isNullOrBlank()) {
-			val ogImage = paige.navic.core.common.util.HtmlUtils.extractOpenGraphImage(html)
-			if (!ogImage.isNullOrBlank() && !isPlaceholderImage(ogImage)) {
-				imageUrl = ogImage
-			}
+			val ogImage = HtmlUtils.extractOpenGraphImage(html)
+			imageUrl = formatAppleMusicImageUrl(ogImage)
+		}
+
+		if (imageUrl.isNullOrBlank()) {
+			val twitterImage = HtmlUtils.extractMetaContent(html, "twitter:image")
+			imageUrl = formatAppleMusicImageUrl(twitterImage)
 		}
 
 		return ArtistMetadataResult(imageUrl = imageUrl, bio = bio)
 	}
 
-	private fun parseJsonLd(html: String): JsonLdData? {
-		val match = JSON_LD_REGEX.find(html) ?: return null
-		val jsonStr = match.groupValues[1].trim()
-		return try {
-			val obj = when (val element = json.parseToJsonElement(jsonStr)) {
-				is JsonObject -> element
-				is JsonArray -> element.firstOrNull()?.jsonObject
-				else -> null
-			} ?: return null
+	private fun formatAppleMusicImageUrl(url: String?): String? {
+		if (url.isNullOrBlank()) return null
+		val formatted = url
+			.replace("{w}", "1000")
+			.replace("{h}", "1000")
+			.replace("{w}x{h}", "1000x1000")
+		if (isPlaceholderImage(formatted)) return null
+		return formatted
+	}
 
-			val description = obj["description"]?.jsonPrimitive?.contentOrNull
-			val imageUrl = when (val imageElement = obj["image"]) {
-				is JsonPrimitive -> imageElement.contentOrNull
-				is JsonObject -> imageElement["url"]?.jsonPrimitive?.contentOrNull
-				else -> null
+	private fun parseJsonLd(html: String): JsonLdData? {
+		val matches = JSON_LD_REGEX.findAll(html)
+		for (match in matches) {
+			val jsonStr = match.groupValues[1].trim()
+			try {
+				val element = json.parseToJsonElement(jsonStr)
+				val objectsToInspect = mutableListOf<JsonObject>()
+
+				when (element) {
+					is JsonObject -> {
+						val graph = element["@graph"]?.jsonArray
+						if (graph != null) {
+							graph.forEach { item ->
+								if (item is JsonObject) objectsToInspect.add(item)
+							}
+						} else {
+							objectsToInspect.add(element)
+						}
+					}
+					is JsonArray -> {
+						element.forEach { item ->
+							if (item is JsonObject) objectsToInspect.add(item)
+						}
+					}
+					else -> {}
+				}
+
+				for (obj in objectsToInspect) {
+					val description = obj["description"]?.jsonPrimitive?.contentOrNull
+					val imageUrl = when (val imageElement = obj["image"]) {
+						is JsonPrimitive -> imageElement.contentOrNull
+						is JsonObject -> imageElement["url"]?.jsonPrimitive?.contentOrNull
+						is JsonArray -> imageElement.firstOrNull()?.let { first ->
+							if (first is JsonPrimitive) first.contentOrNull
+							else (first as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+						}
+						else -> null
+					}
+
+					if (!description.isNullOrBlank() || !imageUrl.isNullOrBlank()) {
+						return JsonLdData(description = description, imageUrl = imageUrl)
+					}
+				}
+			} catch (_: Exception) {
+				continue
 			}
-			JsonLdData(description = description, imageUrl = imageUrl)
-		} catch (e: Exception) {
-			null
 		}
+		return null
 	}
 
 	private fun isPlaceholderBiography(text: String): Boolean {

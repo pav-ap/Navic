@@ -325,6 +325,9 @@ class SessionManager(
 	}
 
 	fun getCoverArtUrl(coverArtId: String): String {
+		if (coverArtId.startsWith("http://") || coverArtId.startsWith("https://")) {
+			return coverArtId
+		}
 		return provider.getCoverArtUrl(
 			coverArtId,
 			size = "${preferenceManager.coverArtQuality.value}"

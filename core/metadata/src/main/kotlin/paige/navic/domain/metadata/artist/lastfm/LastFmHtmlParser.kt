@@ -97,7 +97,7 @@ internal object LastFmHtmlParser {
 			when {
 				filename == null || isPlaceholder(filename) -> trimmed
 				host.contains("lastfm") || host.contains("fastly") || host.contains("akamaized") ->
-					"https://lastfm.freetls.fastly.net/i/u/$filename"
+					"https://lastfm.freetls.fastly.net/i/u/770x0/$filename"
 				else -> trimmed
 			}
 		} catch (_: Exception) {
@@ -123,7 +123,12 @@ internal object LastFmHtmlParser {
 			doc.selectFirst("meta[property=og:image]")?.attr("content"),
 			doc.selectFirst("meta[name=twitter:image]")?.attr("content"),
 			doc.selectFirst("div.header-new-background-image")?.attr("style")
-				?.let { BACKGROUND_IMAGE_REGEX.find(it)?.groupValues?.get(1) }
+				?.let { BACKGROUND_IMAGE_REGEX.find(it)?.groupValues?.get(1) },
+			doc.selectFirst("div.header-new-background")?.attr("style")
+				?.let { BACKGROUND_IMAGE_REGEX.find(it)?.groupValues?.get(1) },
+			doc.selectFirst("a.header-new-background-image")?.attr("style")
+				?.let { BACKGROUND_IMAGE_REGEX.find(it)?.groupValues?.get(1) },
+			doc.selectFirst("img.header-new-background-image")?.attr("src")
 		)
 		return candidates.firstNotNullOfOrNull(::upgradeImageUrl)
 	}

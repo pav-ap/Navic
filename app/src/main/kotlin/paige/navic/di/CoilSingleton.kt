@@ -97,14 +97,16 @@ class CoilSingleton(
 	private inner class LocalCoverInterceptor : Interceptor {
 		override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
 			val request = chain.request
-			val coverId = (request.data as? String)
-				?.toUri()
-				?.getQueryParameter("id")
-				?: request.diskCacheKey?.substringBefore("#size=")
+			val dataStr = request.data as? String
+			val coverId = when {
+				dataStr == null -> null
+				dataStr.startsWith("ar_") -> dataStr
+				else -> dataStr.toUri().getQueryParameter("id")
+			} ?: request.diskCacheKey?.substringBefore("#size=")
 
 			val requestedSize = (chain.size.width as? Dimension.Pixels)?.px
 			val file = coverId?.let { coverArtCache.file(it, requestedSize) }
-				?: coverId?.let { coverArtCache.ensure(it, requestedSize) }
+				?: coverId?.takeIf { !it.startsWith("ar_") }?.let { coverArtCache.ensure(it, requestedSize) }
 
 			if (file != null) {
 				return chain.withRequest(

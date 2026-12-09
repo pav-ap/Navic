@@ -154,9 +154,10 @@ class MusicBrainzMetadataFetcher(
 					}
 
 					if (imageUrl == null && (type == "image" || urlResource.contains("commons.wikimedia.org"))) {
-						val fileName = urlResource.substringAfterLast("File:").substringAfterLast("/")
+						val fileName = urlResource.substringAfterLast("File:").substringAfterLast("/").trim()
 						if (fileName.isNotBlank()) {
-							imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/${fileName.encodeURLQueryComponent()}"
+							val formattedFileName = fileName.replace(" ", "_")
+							imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/${formattedFileName.encodeURLQueryComponent().replace("+", "%20")}"
 						}
 					}
 
@@ -206,7 +207,8 @@ class MusicBrainzMetadataFetcher(
 				?.get("value")?.jsonPrimitive?.contentOrNull
 
 			if (!imageName.isNullOrBlank()) {
-				"https://commons.wikimedia.org/wiki/Special:FilePath/${imageName.encodeURLQueryComponent()}"
+				val formattedName = imageName.trim().replace(" ", "_")
+				"https://commons.wikimedia.org/wiki/Special:FilePath/${formattedName.encodeURLQueryComponent().replace("+", "%20")}"
 			} else {
 				null
 			}

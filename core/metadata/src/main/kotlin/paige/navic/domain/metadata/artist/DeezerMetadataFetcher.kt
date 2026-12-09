@@ -41,14 +41,31 @@ class DeezerMetadataFetcher(
 			val dataArray = root["data"]?.jsonArray ?: return null
 			if (dataArray.isEmpty()) return null
 
-			val matchingArtist = dataArray.mapNotNull { it.jsonObject }.firstOrNull { artistObj ->
-				val name = artistObj["name"]?.jsonPrimitive?.contentOrNull
-				name?.equals(artistName, ignoreCase = true) == true
-			} ?: dataArray.first().jsonObject
+			val normalizedQuery = normalizeName(artistName)
+			val artistObjects = dataArray.mapNotNull { it.jsonObject }
 
-			val imageUrl = matchingArtist["picture_xl"]?.jsonPrimitive?.contentOrNull
+			val matchingArtist = artistObjects.firstOrNull { artistObj ->
+				val name = artistObj["name"]?.jsonPrimitive?.contentOrNull
+				name != null && normalizeName(name) == normalizedQuery
+			} ?: artistObjects.first()
+
+			val rawImageUrl = matchingArtist["picture_xl"]?.jsonPrimitive?.contentOrNull
 				?: matchingArtist["picture_big"]?.jsonPrimitive?.contentOrNull
 				?: matchingArtist["picture_medium"]?.jsonPrimitive?.contentOrNull
+
+			var imageUrl = if (!isPlaceholderImage(rawImageUrl)) rawImageUrl else null
+
+			if (imageUrl == null) {
+				for (altArtist in artistObjects) {
+					val altUrl = altArtist["picture_xl"]?.jsonPrimitive?.contentOrNull
+						?: altArtist["picture_big"]?.jsonPrimitive?.contentOrNull
+						?: altArtist["picture_medium"]?.jsonPrimitive?.contentOrNull
+					if (!isPlaceholderImage(altUrl)) {
+						imageUrl = altUrl
+						break
+					}
+				}
+			}
 
 			val deezerId = matchingArtist["id"]?.jsonPrimitive?.contentOrNull
 			val externalUrl = matchingArtist["link"]?.jsonPrimitive?.contentOrNull
@@ -72,6 +89,19 @@ class DeezerMetadataFetcher(
 			Logger.w(TAG, "Failed to fetch Deezer artist metadata for $artistName", e)
 			null
 		}
+	}
+
+	private fun isPlaceholderImage(url: String?): Boolean {
+		if (url.isNullOrBlank()) return true
+		return url.contains("artist//", ignoreCase = true) ||
+				url.contains("user//", ignoreCase = true) ||
+				url.contains("default", ignoreCase = true) ||
+				url.contains("00000000000000000000000000000000") ||
+				url.contains("no_cover", ignoreCase = true)
+	}
+
+	private fun normalizeName(name: String): String {
+		return name.lowercase().replace(Regex("""[^\p{L}\p{N}]"""), "")
 	}
 
 	private suspend fun fetchRelatedArtists(deezerArtistId: String, currentArtistName: String): List<String> {
