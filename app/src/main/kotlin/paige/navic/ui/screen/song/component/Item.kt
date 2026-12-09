@@ -6,6 +6,7 @@
 
 package paige.navic.ui.screen.song.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -64,11 +66,12 @@ fun SongListScreenItem(
 		backgroundContent = {
 			QueueSwipeBackground(
 				dismissDirection = dismissState.dismissDirection,
-				shape = MaterialTheme.shapes.extraSmall
+				shape = RectangleShape
 			)
 		}
 	) {
 		ListItem(
+			modifier = Modifier.background(MaterialTheme.colorScheme.surface),
 			onClick = onClick,
 			onLongClick = onLongClick,
 			verticalAlignment = Alignment.CenterVertically,
