@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,11 +28,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +68,7 @@ import paige.navic.R
 import paige.navic.core.common.util.AppIntents
 import paige.navic.core.navigation.LocalNavStack
 import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.PullToRefreshBox
 import paige.navic.core.ui.component.SyncProgressBar
 import paige.navic.database.entity.DownloadStatus
 import paige.navic.database.entity.toQueueSong
@@ -184,13 +184,18 @@ fun ArtistDetailScreen(
 					scrolled = scrolled,
 					artistState = artistState,
 					starred = starred,
-					onSetStarred = { viewModel.starArtist(it) },
-					onRefreshMetadata = { viewModel.refreshArtistMetadata() },
+					onSetStarred = viewModel::starArtist,
+					onRefreshMetadata = viewModel::refreshArtistMetadata
 				)
 			},
 			bottomBar = { RootBottomBarSpace() }
 		) { contentPadding ->
-			Box(modifier = Modifier.fillMaxSize()) {
+			PullToRefreshBox(
+				modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+				indicatorPadding = contentPadding,
+				isRefreshing = isFetchingMetadata,
+				onRefresh = viewModel::refreshArtistMetadata
+			) {
 				AnimatedContent(
 					targetState = artistState,
 					transitionSpec = {
@@ -216,13 +221,7 @@ fun ArtistDetailScreen(
 							ErrorBox(artistState)
 						}
 
-						is UiState.Loading -> Box(Modifier.fillMaxSize()) {
-							ContainedLoadingIndicator(
-								Modifier
-									.size(80.dp)
-									.align(Alignment.Center)
-							)
-						}
+						is UiState.Loading -> {}
 
 						is UiState.Success -> {
 							val state = artistState.data
@@ -479,7 +478,7 @@ fun ArtistDetailScreen(
 
 				SyncProgressBar(
 					modifier = Modifier.align(Alignment.TopCenter),
-					visible = isFetchingMetadata && !syncState.isSyncing // so that we don't show DOUBLE progress bars
+					visible = syncState.isSyncing
 				)
 			}
 

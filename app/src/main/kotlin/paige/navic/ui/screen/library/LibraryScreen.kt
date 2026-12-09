@@ -27,9 +27,11 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import paige.navic.R
 import paige.navic.core.navigation.PersistentViewModelStoreOwner
+import paige.navic.core.ui.component.PullToRefreshBox
 import paige.navic.domain.manager.session.SyncManager
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtistListType
+import paige.navic.domain.model.state.UiState
 import paige.navic.playback.PlayerRepository
 import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.RootTopBar
@@ -87,6 +89,10 @@ fun LibraryScreen() {
 
 	val syncManager = koinInject<SyncManager>()
 	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
+	val listsLoading = albumsState is UiState.Loading ||
+		playlistsState is UiState.Loading ||
+		artistsState is UiState.Loading ||
+		genresState is UiState.Loading
 
 	val player = koinInject<PlayerRepository>()
 
@@ -127,7 +133,16 @@ fun LibraryScreen() {
 				.padding(top = innerPadding.calculateTopPadding())
 				.background(MaterialTheme.colorScheme.surface)
 		) {
-			Box(modifier = Modifier.fillMaxSize()) {
+			PullToRefreshBox(
+				modifier = Modifier.fillMaxSize(),
+				isRefreshing = listsLoading,
+				onRefresh = {
+					albumsViewModel.refreshAlbums(true)
+					playlistsViewModel.refreshPlaylists(true)
+					artistsViewModel.refreshArtists(true)
+					genresViewModel.refreshGenres(true)
+				}
+			) {
 				LibraryScreenContent(
 					state = gridState,
 					scrollBehavior = scrollBehavior,

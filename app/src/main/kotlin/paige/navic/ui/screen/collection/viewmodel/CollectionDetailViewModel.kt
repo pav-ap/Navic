@@ -95,6 +95,7 @@ class CollectionDetailViewModel(
 	}
 
 	fun refreshCollection(fullRefresh: Boolean) = launch {
+		setLoading()
 		val state = withContext(Dispatchers.IO) {
 			val collection = repository.getCollection(fullRefresh, collectionId)
 			val isCoverAbsent = runCatching {
