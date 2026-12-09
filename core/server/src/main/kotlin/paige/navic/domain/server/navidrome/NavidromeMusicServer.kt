@@ -10,6 +10,7 @@ import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainShare
 import paige.navic.domain.model.DomainShareItem
 import paige.navic.domain.model.DomainSong
+import paige.navic.domain.server.BulkLibraryServer
 import paige.navic.domain.server.ChatServer
 import paige.navic.domain.server.MusicServer
 import paige.navic.domain.server.PlaylistCoverServer
@@ -20,6 +21,7 @@ import paige.navic.domain.server.ServerInfo
 import paige.navic.domain.server.ServerType
 import paige.navic.domain.server.ShareServer
 import paige.navic.domain.server.navidrome.api.NavidromeClient
+import paige.navic.domain.server.navidrome.api.toDomain
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -30,6 +32,7 @@ class NavidromeMusicServer(
 	private val baseUrl: String,
 	private val username: String
 ) : MusicServer by delegate,
+	BulkLibraryServer,
 	ScrobbleProvider,
 	ShareServer,
 	PlaylistCoverServer,
@@ -73,6 +76,14 @@ class NavidromeMusicServer(
 		)
 	}
 
+	// the native api is the only bulk source, and the reason this wrapper exists:
+	// ~6 requests for the whole library instead of one getAlbum per album
+	override suspend fun getLibraryAlbumPage(offset: Int, size: Int): List<DomainAlbum> =
+		navidrome.albumPage(start = offset, end = offset + size).map { it.toDomain() }
+
+	override suspend fun getLibrarySongPage(offset: Int, size: Int): List<DomainSong> =
+		navidrome.songPage(start = offset, end = offset + size).map { it.toDomain() }
+
 	override suspend fun getShares(): List<DomainShare> = subsonicShares.getShares()
 
 	override suspend fun createShare(
@@ -104,7 +115,10 @@ class NavidromeMusicServer(
 	override suspend fun isImageAbsent(playlistId: String): Boolean {
 		val client = navidromeOrNull() ?: throw ServerException("Only implemented for Navidrome servers")
 
-		return client.getPlaylistInfo(playlistId).imageAbsent
+		val playlist = client.getPlaylistInfo(playlistId)
+
+		return playlist.imageAbsent
+			?: (playlist.uploadedImage == null && playlist.imageHash == null)
 	}
 
 	override suspend fun uploadPlaylistCover(id: String, bytes: ByteArray, contentType: String) {

@@ -12,6 +12,7 @@ import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import okhttp3.OkHttpClient
+import paige.navic.core.jsontape.TapeJson
 import paige.navic.domain.server.AuthorizationData
 import paige.navic.domain.server.MusicServer
 import paige.navic.domain.server.RemoteMusicServerFactory
@@ -24,6 +25,8 @@ open class SubsonicMusicServerFactory(
 	private val accountSettings: AccountSettings,
 	private val okHttpClient: OkHttpClient
 ) : RemoteMusicServerFactory {
+	protected val tape: TapeJson? by lazy { TapeJson.open() }
+
 	override fun create(baseUrl: String, authorization: AuthorizationData): MusicServer {
 		val auth = when (authorization) {
 			is AuthorizationData.SubsonicUsername -> SubsonicAuth.Token(
@@ -44,7 +47,8 @@ open class SubsonicMusicServerFactory(
 		return SubsonicMusicServer(
 			client = createClient(baseUrl, auth),
 			username = (authorization as? AuthorizationData.SubsonicUsername)?.username
-				?: (authorization as? AuthorizationData.SubsonicToken)?.username
+				?: (authorization as? AuthorizationData.SubsonicToken)?.username,
+			tape = tape
 		)
 	}
 

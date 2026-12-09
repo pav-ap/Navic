@@ -9,3 +9,7 @@
 	url = https://github.com/taglib/taglib.git
 	tag = ee1931b
 	ignore = untracked
+[submodule "core/json-tape/src/main/cpp/simdjson"]
+	path = core/json-tape/src/main/cpp/simdjson
+	url = https://github.com/simdjson/simdjson.git
+	branch = v5.4.1

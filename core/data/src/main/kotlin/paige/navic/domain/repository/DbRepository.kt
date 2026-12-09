@@ -26,6 +26,7 @@ import paige.navic.database.dao.GenreDao
 import paige.navic.database.dao.LyricDao
 import paige.navic.database.dao.PlaylistDao
 import paige.navic.database.dao.RadioDao
+import paige.navic.database.dao.SongAnnotationRow
 import paige.navic.database.dao.SongDao
 import paige.navic.database.dao.SyncActionDao
 import paige.navic.database.entity.AlbumEntity
@@ -41,6 +42,7 @@ import paige.navic.domain.metadata.artist.domain.ArtistMetadataProvider
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtist
+import paige.navic.domain.server.BulkLibraryServer
 import paige.navic.domain.server.EntitySyncProgress
 import paige.navic.domain.server.EntitySyncStatus
 import paige.navic.domain.server.MusicServer
@@ -65,6 +67,8 @@ class DbRepository(
 	private val preferenceManager: PreferenceManager
 ) {
 	private val syncWorkerCount = 8
+	private val bulkAlbumPageSize = 500
+	private val bulkSongPageSize = 1000
 	private val dbChunkSize = 500
 	private val songChunkSize = 1500
 
@@ -156,6 +160,15 @@ class DbRepository(
 	}
 
 	private suspend fun syncLibraryStream(
+		onProgress: suspend (SyncProgressStatus) -> Unit
+	): Pair<Set<String>, Set<String>> {
+		val bulk = server as? BulkLibraryServer
+		if (bulk != null) return syncLibraryBulk(bulk, onProgress)
+
+		return syncLibraryPerAlbum(onProgress)
+	}
+
+	private suspend fun syncLibraryPerAlbum(
 		onProgress: suspend (SyncProgressStatus) -> Unit
 	): Pair<Set<String>, Set<String>> = coroutineScope {
 		val input = Channel<DomainAlbum>(capacity = syncWorkerCount)
@@ -333,6 +346,208 @@ class DbRepository(
 		)
 
 		validAlbumIds to validSongIds
+	}
+
+	/**
+	 * navidrome's native api pages the whole library, so this is a handful of requests instead of
+	 * one getAlbum per album. it also means annotations are not in the payload, see [keepAnnotations].
+	 */
+	private suspend fun syncLibraryBulk(
+		bulk: BulkLibraryServer,
+		onProgress: suspend (SyncProgressStatus) -> Unit
+	): Pair<Set<String>, Set<String>> {
+		val validAlbumIds = mutableSetOf<String>()
+		val validSongIds = mutableSetOf<String>()
+		val albumBatch = ArrayList<AlbumEntity>(dbChunkSize)
+		val songBatch = ArrayList<SongEntity>(songChunkSize)
+		val artistBatch = LinkedHashMap<String, ArtistEntity>()
+		var persistedAlbumCount = 0
+		var persistedSongCount = 0L
+
+		fun addArtist(artist: ArtistEntity) {
+			if (artist.artistId.isNotBlank()) artistBatch[artist.artistId] = artist
+		}
+
+		suspend fun flushBatches() {
+			if (albumBatch.isEmpty() && songBatch.isEmpty() && artistBatch.isEmpty()) return
+
+			if (albumBatch.isNotEmpty()) albumDao.insertAlbums(albumBatch)
+			if (songBatch.isNotEmpty()) songDao.insertSongs(songBatch)
+			if (artistBatch.isNotEmpty()) {
+				artistDao.insertArtistsIgnoringConflicts(artistBatch.values.toList())
+			}
+
+			persistedSongCount += songBatch.size
+			if (albumBatch.isNotEmpty()) {
+				onProgress(
+					SyncProgressStatus.Running(
+						entity = EntitySyncStatus.ALBUM,
+						message = SyncProgressMessage.Saved,
+						progress = EntitySyncProgress(amount = persistedAlbumCount)
+					)
+				)
+			}
+			if (songBatch.isNotEmpty()) {
+				onProgress(
+					SyncProgressStatus.Running(
+						entity = EntitySyncStatus.SONG,
+						message = SyncProgressMessage.Saved,
+						progress = EntitySyncProgress(
+							amount = persistedSongCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+						)
+					)
+				)
+			}
+
+			albumBatch.clear()
+			songBatch.clear()
+			artistBatch.clear()
+		}
+
+		var offset = 0
+		while (true) {
+			val page = bulk.getLibraryAlbumPage(offset, bulkAlbumPageSize)
+			if (page.isEmpty()) break
+
+			val existing = albumDao.getAlbumEntitiesByIds(page.map { it.id })
+				.associateBy { it.albumId }
+
+			for (album in page) {
+				val entity = album.toEntity().keepAnnotations(existing[album.id])
+				albumBatch.add(entity)
+				validAlbumIds.add(entity.albumId)
+				persistedAlbumCount++
+
+				if (entity.artistId.isNotBlank()) {
+					addArtist(
+						ArtistEntity(
+							artistId = entity.artistId,
+							name = entity.artistName ?: entity.artistId,
+							coverArtId = entity.coverArtId
+						)
+					)
+				}
+
+				if (albumBatch.size >= dbChunkSize) flushBatches()
+			}
+
+			onProgress(
+				SyncProgressStatus.Running(
+					entity = EntitySyncStatus.ALBUM,
+					message = SyncProgressMessage.Indexing,
+					progress = EntitySyncProgress(amount = persistedAlbumCount)
+				)
+			)
+
+			// advance by what actually came back, servers are free to cap page sizes
+			offset += page.size
+		}
+
+		offset = 0
+		while (true) {
+			val page = bulk.getLibrarySongPage(offset, bulkSongPageSize)
+			if (page.isEmpty()) break
+
+			val existing = songDao.getSongAnnotations(page.map { it.id })
+				.associateBy { it.songId }
+
+			for (song in page) {
+				val entity = song.toEntity().keepAnnotations(existing[song.id])
+				songBatch.add(entity)
+				validSongIds.add(entity.songId)
+
+				if (entity.artistId.isNotBlank()) {
+					addArtist(
+						ArtistEntity(
+							artistId = entity.artistId,
+							name = entity.artistName ?: entity.artistId,
+							albumCount = 0,
+							coverArtId = entity.coverArtId
+						)
+					)
+				}
+
+				for ((id, name) in song.artists + song.albumArtists) {
+					if (id.isNotBlank()) {
+						addArtist(
+							ArtistEntity(
+								artistId = id,
+								name = name,
+								albumCount = 0,
+								coverArtId = song.coverArtId
+							)
+						)
+					}
+				}
+
+				if (songBatch.size >= songChunkSize) flushBatches()
+			}
+
+			onProgress(
+				SyncProgressStatus.Running(
+					entity = EntitySyncStatus.SONG,
+					message = SyncProgressMessage.Indexing,
+					progress = EntitySyncProgress(
+						amount = persistedSongCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+					)
+				)
+			)
+
+			offset += page.size
+		}
+
+		flushBatches()
+
+		Logger.i(
+			"DbRepository",
+			"- Bulk sync result: $persistedAlbumCount albums, $persistedSongCount songs"
+		)
+		onProgress(
+			SyncProgressStatus.Running(
+				entity = EntitySyncStatus.ALBUM,
+				message = SyncProgressMessage.Finished,
+				progress = EntitySyncProgress(amount = persistedAlbumCount)
+			)
+		)
+		onProgress(
+			SyncProgressStatus.Running(
+				entity = EntitySyncStatus.SONG,
+				message = SyncProgressMessage.Finished,
+				progress = EntitySyncProgress(
+					amount = persistedSongCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+				)
+			)
+		)
+
+		return validAlbumIds to validSongIds
+	}
+
+	// navidrome's bulk payloads carry no stars, ratings or play counts, so whatever the db already
+	// has wins. shortcut: remote unstar/unrate never reaches us on this path, upgrade if the
+	// native api starts shipping annotations in list responses.
+	private fun AlbumEntity.keepAnnotations(existing: AlbumEntity?): AlbumEntity {
+		if (existing == null) return this
+
+		return copy(
+			starredAt = starredAt ?: existing.starredAt,
+			userRating = userRating ?: existing.userRating,
+			playCount = if (playCount == 0) existing.playCount else playCount,
+			lastPlayedAt = lastPlayedAt ?: existing.lastPlayedAt,
+			version = version ?: existing.version,
+			musicBrainzId = musicBrainzId ?: existing.musicBrainzId
+		)
+	}
+
+	private fun SongEntity.keepAnnotations(existing: SongAnnotationRow?): SongEntity {
+		if (existing == null) return this
+
+		return copy(
+			starredAt = starredAt ?: existing.starredAt,
+			userRating = userRating ?: existing.userRating,
+			playCount = if (playCount == 0) existing.playCount else playCount,
+			averageRating = averageRating ?: existing.averageRating,
+			moods = if (moods.isEmpty()) existing.moods else moods
+		)
 	}
 
 	private suspend fun fetchPlaylistData(playlistId: String): PlaylistSyncData? {

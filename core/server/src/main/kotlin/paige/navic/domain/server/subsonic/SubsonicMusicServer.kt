@@ -7,6 +7,9 @@
 package paige.navic.domain.server.subsonic
 
 import androidx.media3.common.Player
+import dev.zt64.subsonic.api.model.Album
+import dev.zt64.subsonic.api.model.Artists
+import dev.zt64.subsonic.api.model.Genre
 import dev.zt64.subsonic.api.model.MediaType
 import dev.zt64.subsonic.api.model.PlaybackState
 import dev.zt64.subsonic.api.model.SubsonicErrorCode
@@ -14,7 +17,11 @@ import dev.zt64.subsonic.api.model.SubsonicException
 import dev.zt64.subsonic.api.model.SubsonicResponse
 import dev.zt64.subsonic.client.SubsonicClient
 import io.ktor.http.ContentType
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import paige.navic.core.jsontape.TapeJson
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumInfo
 import paige.navic.domain.model.DomainAlbumListType
@@ -45,10 +52,12 @@ import paige.navic.domain.server.subsonic.mapper.toApi
 import paige.navic.domain.server.subsonic.mapper.toDomainModel
 import kotlin.time.Clock
 import kotlin.time.Instant
+import dev.zt64.subsonic.api.model.Playlist as ApiPlaylist
 
 class SubsonicMusicServer(
 	private val client: SubsonicClient,
-	private val username: String?
+	private val username: String?,
+	private val tape: TapeJson? = null
 ) : MusicServer, ScrobbleProvider, ChatServer, ShareServer, RadioServer {
 	private companion object {
 		val SEMVER_REGEX = Regex("""^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)""")
@@ -156,25 +165,57 @@ class SubsonicMusicServer(
 		type: DomainAlbumListType,
 		size: Int,
 		offset: Int
-	): List<DomainAlbum> = call {
-		if (supportsID3()) {
-			client.getAlbumsID3(type.toApi(), size, offset)
-		} else {
-			client.getAlbums(type.toApi(), size, offset)
-		}
-	}.map { it.toDomainModel() }
+	): List<DomainAlbum> {
+		val useID3 = supportsID3()
+		val typeParam = type.toApi().value
+		val endpoint = if (useID3) "getAlbumList2" else "getAlbumList"
+		val path = if (useID3) "albumList2" else "albumList"
 
-	override suspend fun getAlbum(id: String): DomainAlbum =
-		call { client.getAlbum(id) }.toDomainModel(includeSongs = true)
+		// only the plain alphabetical listing, the other types need extra params that the client
+		// already adds and duplicating them here would be a second place to get them wrong
+		if (type == DomainAlbumListType.AlphabeticalByName) {
+			tapeDecode(path, ListSerializer(Album.serializer())) {
+				client.rawBytes(
+					endpoint,
+					"type" to typeParam,
+					"size" to size.toString(),
+					"offset" to offset.toString()
+				)
+			}?.let { albums -> return albums.map { it.toDomainModel() } }
+		}
+
+		return call {
+			if (useID3) {
+				client.getAlbumsID3(type.toApi(), size, offset)
+			} else {
+				client.getAlbums(type.toApi(), size, offset)
+			}
+		}.map { it.toDomainModel() }
+	}
+
+	override suspend fun getAlbum(id: String): DomainAlbum {
+		tapeDecode("album", Album.serializer()) {
+			client.rawBytes("getAlbum", "id" to id)
+		}?.let { return it.toDomainModel(includeSongs = true) }
+
+		return call { client.getAlbum(id) }.toDomainModel(includeSongs = true)
+	}
 
 	override suspend fun getSong(id: String): DomainSong =
 		call { client.getSong(id) }.toDomainModel()
 
-	override suspend fun getArtists(): List<DomainArtist> =
-		call { client.getArtists() }
+	override suspend fun getArtists(): List<DomainArtist> {
+		tapeDecode("artists", Artists.serializer()) {
+			client.rawBytes("getArtists")
+		}?.let { artists ->
+			return artists.index.flatMap { index -> index.artists }.map { it.toDomainModel() }
+		}
+
+		return call { client.getArtists() }
 			.index
 			.flatMap { index -> index.artists }
 			.map { it.toDomainModel() }
+	}
 
 	override suspend fun getArtistInfo(id: String): DomainArtistInfo =
 		call { client.getArtistInfo(id) }.toDomainModel()
@@ -187,14 +228,29 @@ class SubsonicMusicServer(
 		}
 	}.toDomainModel()
 
-	override suspend fun getGenres(): List<DomainGenre> =
-		call { client.getGenres() }.map { it.toDomainModel() }
+	override suspend fun getGenres(): List<DomainGenre> {
+		tapeDecode("genres", ListSerializer(Genre.serializer())) {
+			client.rawBytes("getGenres")
+		}?.let { genres -> return genres.map { it.toDomainModel() } }
 
-	override suspend fun getPlaylists(): List<DomainPlaylist> =
-		call { client.getPlaylists() }.map { it.toDomainModel() }
+		return call { client.getGenres() }.map { it.toDomainModel() }
+	}
 
-	override suspend fun getPlaylist(id: String): DomainPlaylist =
-		call { client.getPlaylist(id) }.toDomainModel(includeSongs = true)
+	override suspend fun getPlaylists(): List<DomainPlaylist> {
+		tapeDecode("playlists", ListSerializer(ApiPlaylist.serializer())) {
+			client.rawBytes("getPlaylists")
+		}?.let { playlists -> return playlists.map { it.toDomainModel() } }
+
+		return call { client.getPlaylists() }.map { it.toDomainModel() }
+	}
+
+	override suspend fun getPlaylist(id: String): DomainPlaylist {
+		tapeDecode("playlist", ApiPlaylist.serializer()) {
+			client.rawBytes("getPlaylist", "id" to id)
+		}?.let { return it.toDomainModel(includeSongs = true) }
+
+		return call { client.getPlaylist(id) }.toDomainModel(includeSongs = true)
+	}
 
 	override suspend fun getSimilarSongs(id: String, count: Int): List<DomainSong> =
 		call {
@@ -337,7 +393,7 @@ class SubsonicMusicServer(
 			)
 		} else {
 			// the requested quality params still make /rest/stream transcode
-			PlaybackStream(directUrl, isTranscode = requestedTranscode)
+			PlaybackStream(directUrl, isTranscode = true)
 		}
 	}
 
@@ -429,6 +485,21 @@ class SubsonicMusicServer(
 		block()
 	} catch (e: SubsonicException) {
 		throw e.toServerException()
+	}
+
+	private inline fun <T> tapeDecode(
+		path: String,
+		deserializer: DeserializationStrategy<T>,
+		request: () -> ByteArray
+	): T? {
+		val tape = tape ?: return null
+		val body = request()
+
+		return try {
+			tape.decodeAtPath(deserializer, body, "subsonic-response.$path")
+		} catch (_: SerializationException) {
+			null
+		}
 	}
 
 	private fun SubsonicException.toServerException(): ServerException =

@@ -71,6 +71,7 @@ include(
 	":core:database",
 	":core:designsystem",
 	":core:icons",
+	":core:json-tape",
 	":core:metadata",
 	":core:model",
 	":core:navigation",

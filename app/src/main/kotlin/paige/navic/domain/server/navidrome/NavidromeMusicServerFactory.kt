@@ -17,7 +17,6 @@ import paige.navic.domain.server.UserCredentials
 import paige.navic.domain.server.navidrome.api.NavidromeClient
 import paige.navic.domain.server.subsonic.SubsonicMusicServerFactory
 import paige.navic.preferences.AccountSettings
-import paige.navic.util.network.buildKtorEngine
 
 class NavidromeMusicServerFactory(
 	accountSettings: AccountSettings,
@@ -26,12 +25,10 @@ class NavidromeMusicServerFactory(
 ) : SubsonicMusicServerFactory(
 	accountSettings, okHttpClient
 ) {
-	private val ktorEngine by lazy {
-		buildKtorEngine(
-			okHttpClient.newBuilder()
-				.addInterceptor(RateLimitInterceptor())
-				.build()
-		)
+	private val navidromeHttp by lazy {
+		okHttpClient.newBuilder()
+			.addInterceptor(RateLimitInterceptor())
+			.build()
 	}
 
 	override fun create(baseUrl: String, authorization: AuthorizationData): MusicServer {
@@ -53,13 +50,13 @@ class NavidromeMusicServerFactory(
 			delegate = server,
 			subsonicShares = shares,
 			navidrome = NavidromeClient(
-				baseUrl,
-				ktorEngine,
+				baseUrl = baseUrl,
+				client = navidromeHttp,
 				sessionToken = navidromeToken.token,
-				onRefreshToken = { navidromeToken ->
+				tape = tape,
+				onRefreshToken = { refreshed ->
 					val id = accountStore.activeAccountId ?: return@NavidromeClient
-
-					accountStore.updateNavidromeAuthorization(id, navidromeToken)
+					accountStore.updateNavidromeAuthorization(id, refreshed)
 				},
 				onUnauthorized = {
 					val account = accountStore.activeAccount
@@ -90,7 +87,7 @@ class NavidromeMusicServerFactory(
 	): AuthorizationData {
 		return runCatching {
 			NavidromeClient.login(
-				client = NavidromeClient.createKtorClient(ktorEngine),
+				client = navidromeHttp,
 				baseUrl = baseUrl,
 				username = (credentials as? UserCredentials.Password)?.username
 					?: error("no username provided"),

@@ -86,6 +86,12 @@ interface MusicServer : MusicProvider {
 	fun parseResponseError(contentType: String?, body: String): ServerException?
 }
 
+interface BulkLibraryServer {
+	suspend fun getLibraryAlbumPage(offset: Int, size: Int): List<DomainAlbum>
+
+	suspend fun getLibrarySongPage(offset: Int, size: Int): List<DomainSong>
+}
+
 interface ChatServer {
 	suspend fun getChatMessages(): List<DomainChatMessage>
 

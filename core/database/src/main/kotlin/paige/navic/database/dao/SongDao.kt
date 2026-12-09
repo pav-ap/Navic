@@ -22,6 +22,15 @@ import paige.navic.database.entity.SongEntity
 import kotlin.time.Duration
 import kotlin.time.Instant
 
+data class SongAnnotationRow(
+	val songId: String,
+	val starredAt: Instant?,
+	val userRating: Int?,
+	val playCount: Int,
+	val averageRating: Float?,
+	val moods: List<String>
+)
+
 data class SongPathRow(
 	val songId: String,
 	val filePath: String?,
@@ -48,6 +57,9 @@ interface SongDao {
 
 	@RawQuery
 	suspend fun getQueueSongsByQuery(query: RoomRawQuery): List<QueueSong>
+
+	@Query("SELECT songId, starredAt, userRating, playCount, averageRating, moods FROM SongEntity WHERE songId IN (:ids)")
+	suspend fun getSongAnnotations(ids: List<String>): List<SongAnnotationRow>
 
 	@Query("SELECT * FROM SongEntity WHERE songId = :songId LIMIT 1")
 	suspend fun getSongById(songId: String): SongEntity?
