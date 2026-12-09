@@ -26,7 +26,8 @@ data class ArtistEntity(
 	val userRating: Int? = null,
 	val sortName: String? = null,
 	val musicBrainzId: String? = null,
-	val lastFmUrl: String? = null,
+	val externalUrl: String? = null,
+	val listeners: Long? = null,
 	val roles: List<String> = emptyList(),
 	val biography: String? = null,
 	val similarArtistIds: List<String> = emptyList()

@@ -429,6 +429,7 @@
 	<string name="action_see_all">See all</string>
 	<string name="action_view_on_lastfm">View on last.fm</string>
 	<string name="action_view_on_musicbrainz">View on MusicBrainz</string>
+	<string name="action_view_artist_profile">View artist profile</string>
 	<string name="action_lyrics">Lyrics</string>
 	<string name="action_share_lyrics">Share lyrics</string>
 	<string name="action_update_app">Update</string>
@@ -697,6 +698,11 @@
 	<plurals name="count_albums">
 		<item quantity="one">%1$s album</item>
 		<item quantity="other">%1$s albums</item>
+	</plurals>
+
+	<plurals name="count_listeners">
+		<item quantity="one">%1$s listener</item>
+		<item quantity="other">%1$s listeners</item>
 	</plurals>
 
 	<plurals name="count_artists">

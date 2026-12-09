@@ -9,7 +9,8 @@ package paige.navic.domain.metadata.artist.domain
 data class ArtistMetadataResult(
 	val imageUrl: String? = null,
 	val bio: String? = null,
-	val lastFmUrl: String? = null,
+	val externalUrl: String? = null,
+	val listeners: Long? = null,
 	val similarArtistNames: List<String> = emptyList()
 )
 

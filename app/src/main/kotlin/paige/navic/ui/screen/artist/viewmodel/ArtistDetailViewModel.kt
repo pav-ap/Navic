@@ -59,8 +59,6 @@ class ArtistDetailViewModel(
 	private val _isFetchingMetadata = MutableStateFlow(false)
 	val isFetchingMetadata: StateFlow<Boolean> = _isFetchingMetadata.asStateFlow()
 
-	val isReachable = reachability.isReachable
-
 	val scrollState = ScrollState(initial = 0)
 
 	init {

@@ -65,12 +65,13 @@ class LastFmMetadataFetcher(
 			.filter { !it.equals(artistName, ignoreCase = true) }
 			.distinct()
 
-		if (imageUrl == null && bio == null && similarArtists.isEmpty()) return null
+		if (imageUrl == null && bio == null && similarArtists.isEmpty() && page.listeners == null) return null
 
 		return ArtistMetadataResult(
 			imageUrl = imageUrl,
 			bio = bio,
-			lastFmUrl = artistUrl,
+			externalUrl = artistUrl,
+			listeners = page.listeners,
 			similarArtistNames = similarArtists
 		)
 	}

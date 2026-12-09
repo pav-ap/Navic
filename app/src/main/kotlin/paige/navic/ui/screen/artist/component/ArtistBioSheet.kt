@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -40,7 +41,9 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.NumberFormat
 import org.koin.compose.koinInject
+import paige.navic.R
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.External
 import paige.navic.preferences.PreferenceManager
@@ -54,7 +57,8 @@ fun ArtistBioSheet(
 	artistName: String,
 	coverArtId: String?,
 	biography: String?,
-	lastFmUrl: String?,
+	externalUrl: String?,
+	listeners: Long?,
 	presented: Boolean,
 	onDismissRequest: () -> Unit
 ) {
@@ -107,11 +111,22 @@ fun ArtistBioSheet(
 						style = MaterialTheme.typography.titleLargeEmphasized,
 						color = MaterialTheme.colorScheme.onSurface
 					)
+					if (listeners != null && listeners > 0) {
+						Text(
+							text = pluralStringResource(
+								R.plurals.count_listeners,
+								listeners.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+								NumberFormat.getIntegerInstance().format(listeners)
+							),
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
 				}
 
-				if (!lastFmUrl.isNullOrBlank()) {
+				if (!externalUrl.isNullOrBlank()) {
 					IconButton(
-						onClick = { uriHandler.openUri(lastFmUrl) }
+						onClick = { uriHandler.openUri(externalUrl) }
 					) {
 						Icon(
 							imageVector = Icons.Outlined.External,

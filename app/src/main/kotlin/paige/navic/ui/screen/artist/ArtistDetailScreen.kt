@@ -236,7 +236,8 @@ fun ArtistDetailScreen(
 							artistName = state.artist.name,
 							coverArtId = state.artist.coverArtId,
 							biography = state.artist.biography,
-							lastFmUrl = state.artist.lastFmUrl,
+							externalUrl = state.artist.externalUrl,
+							listeners = state.artist.listeners,
 							presented = showBioSheet,
 							onDismissRequest = { showBioSheet = false }
 						)

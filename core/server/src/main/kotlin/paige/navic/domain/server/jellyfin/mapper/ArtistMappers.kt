@@ -25,7 +25,7 @@ fun BaseItemDto.toDomainArtist(): DomainArtist {
 		userRating = userData?.rating?.toInt(),
 		sortName = sortName,
 		musicBrainzId = providerIds?.get("MusicBrainzArtist"),
-		lastFmUrl = null,
+		externalUrl = null,
 		roles = emptyList(),
 		biography = overview,
 		similarArtistIds = emptyList()

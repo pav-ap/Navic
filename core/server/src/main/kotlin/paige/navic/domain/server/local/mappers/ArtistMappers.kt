@@ -28,7 +28,8 @@ fun LocalScanArtistMapEntity.toEntity(
 	userRating = existing?.userRating,
 	sortName = sortName,
 	musicBrainzId = existing?.musicBrainzId,
-	lastFmUrl = existing?.lastFmUrl,
+	externalUrl = existing?.externalUrl,
+	listeners = existing?.listeners,
 	roles = emptyList(),
 	biography = existing?.biography,
 	similarArtistIds = existing?.similarArtistIds ?: emptyList()
@@ -47,7 +48,8 @@ fun LocalScanArtistRoleMapEntity.toEntity(
 	userRating = existing?.userRating,
 	sortName = sortName,
 	musicBrainzId = existing?.musicBrainzId,
-	lastFmUrl = existing?.lastFmUrl,
+	externalUrl = existing?.externalUrl,
+	listeners = existing?.listeners,
 	roles = emptyList(),
 	biography = existing?.biography,
 	similarArtistIds = existing?.similarArtistIds ?: emptyList()

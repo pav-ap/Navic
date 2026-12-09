@@ -596,7 +596,8 @@ class DbRepository(
 				remote.copy(
 					artistImageUrl = remote.artistImageUrl ?: existing.artistImageUrl,
 					biography = remote.biography ?: existing.biography,
-					lastFmUrl = remote.lastFmUrl ?: existing.lastFmUrl,
+					externalUrl = remote.externalUrl ?: existing.externalUrl,
+					listeners = remote.listeners ?: existing.listeners,
 					similarArtistIds = remote.similarArtistIds.ifEmpty { existing.similarArtistIds },
 					starredAt = remote.starredAt ?: existing.starredAt
 				)
@@ -646,7 +647,8 @@ class DbRepository(
 			?: throw Exception("Artist not found in local DB")
 		var bio = if (force) null else currentEntity.biography
 		var similarIds = currentEntity.similarArtistIds
-		var lastFmUrl = if (force) null else currentEntity.lastFmUrl
+		var externalUrl = if (force) null else currentEntity.externalUrl
+		var listeners = if (force) null else currentEntity.listeners
 		var coverArtId = if (force) null else (currentEntity.coverArtId ?: currentEntity.artistImageUrl)
 
 		if (sessionManager.server != null && !sessionManager.isLocal()) {
@@ -654,11 +656,11 @@ class DbRepository(
 				val artistInfo = server.getArtistInfo(artistId)
 				if (force || bio.isNullOrBlank()) bio = artistInfo.biography ?: bio
 				if (similarIds.isEmpty()) similarIds = artistInfo.similarArtists.map { it.id }
-				if (force || lastFmUrl.isNullOrBlank()) lastFmUrl = artistInfo.lastFmUrl ?: lastFmUrl
+				if (force || externalUrl.isNullOrBlank()) externalUrl = artistInfo.lastFmUrl ?: externalUrl
 			}
 		}
 
-		if (preferenceManager.artistMetadataEnabled && (force || coverArtId.isNullOrBlank() || bio.isNullOrBlank() || lastFmUrl.isNullOrBlank() || similarIds.isEmpty())) {
+		if (preferenceManager.artistMetadataEnabled && (force || coverArtId.isNullOrBlank() || bio.isNullOrBlank() || externalUrl.isNullOrBlank() || listeners == null || similarIds.isEmpty())) {
 			runCatching {
 				val externalMetadata = artistMetadataProvider.fetchMetadata(
 					artistId = artistId,
@@ -667,7 +669,8 @@ class DbRepository(
 				)
 				if (force || coverArtId.isNullOrBlank()) coverArtId = externalMetadata.imageUrl ?: coverArtId
 				if (force || bio.isNullOrBlank()) bio = externalMetadata.bio ?: bio
-				if (force || lastFmUrl.isNullOrBlank()) lastFmUrl = externalMetadata.lastFmUrl ?: lastFmUrl
+				if (force || externalUrl.isNullOrBlank()) externalUrl = externalMetadata.externalUrl ?: externalUrl
+				if (force || listeners == null) listeners = externalMetadata.listeners ?: listeners
 				if (force || similarIds.isEmpty()) {
 					val matchedIds = externalMetadata.similarArtistNames.mapNotNull { name ->
 						artistDao.searchArtistsList(name).firstOrNull()?.artistId
@@ -682,7 +685,8 @@ class DbRepository(
 		val updatedEntity = currentEntity.copy(
 			biography = bio,
 			similarArtistIds = similarIds,
-			lastFmUrl = lastFmUrl,
+			externalUrl = externalUrl,
+			listeners = listeners,
 			coverArtId = coverArtId,
 			artistImageUrl = coverArtId
 		)

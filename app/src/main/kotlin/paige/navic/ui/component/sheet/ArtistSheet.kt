@@ -6,6 +6,7 @@
 
 package paige.navic.ui.component.sheet
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import paige.navic.icons.outlined.Close
 import paige.navic.icons.outlined.Delete
 import paige.navic.icons.outlined.Download
 import paige.navic.icons.outlined.DownloadOff
+import paige.navic.icons.outlined.External
 import paige.navic.icons.outlined.PlaylistAdd
 import paige.navic.icons.outlined.Queue
 import paige.navic.icons.outlined.QueuePlayNext
@@ -101,8 +103,8 @@ fun ArtistSheet(
 
 		HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
 
-		val lastFmUrl = artist.lastFmUrl
-		val musicBrainzId = artist.musicBrainzId
+		val externalUrl = artist.externalUrl
+			?: artist.musicBrainzId?.let { "https://musicbrainz.org/artist/$it" }
 		Column(Modifier.verticalScroll(rememberScrollState())) {
 			if (starred != null && onSetStarred != null) {
 				SheetActionItem(
@@ -124,22 +126,23 @@ fun ArtistSheet(
 				)
 			}
 
-			if (lastFmUrl != null) {
+			if (externalUrl != null) {
+				val host = Uri.parse(externalUrl).host.orEmpty()
 				SheetActionItem(
-					icon = Icons.Brand.LastFM,
-					label = stringResource(R.string.action_view_on_lastfm),
+					icon = when {
+						host.endsWith("last.fm") -> Icons.Brand.LastFM
+						host.endsWith("musicbrainz.org") -> Icons.Brand.MusicBrainz
+						else -> Icons.Outlined.External
+					},
+					label = stringResource(
+						when {
+							host.endsWith("last.fm") -> R.string.action_view_on_lastfm
+							host.endsWith("musicbrainz.org") -> R.string.action_view_on_musicbrainz
+							else -> R.string.action_view_artist_profile
+						}
+					),
 					onDismissRequest = onDismissRequest,
-					onClick = { linkToOpen = lastFmUrl },
-					dismissOnClick = false
-				)
-			}
-
-			if (musicBrainzId != null) {
-				SheetActionItem(
-					icon = Icons.Brand.MusicBrainz,
-					label = stringResource(R.string.action_view_on_musicbrainz),
-					onDismissRequest = onDismissRequest,
-					onClick = { linkToOpen = "https://musicbrainz.org/artist/$musicBrainzId" },
+					onClick = { linkToOpen = externalUrl },
 					dismissOnClick = false
 				)
 			}

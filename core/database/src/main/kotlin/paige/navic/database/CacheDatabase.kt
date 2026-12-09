@@ -10,8 +10,10 @@ import androidx.room3.AutoMigration
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.DaoReturnTypeConverters
 import androidx.room3.Database
+import androidx.room3.RenameColumn
 import androidx.room3.RewriteQueriesToDropUnusedColumns
 import androidx.room3.RoomDatabase
+import androidx.room3.migration.AutoMigrationSpec
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import paige.navic.database.dao.AlbumDao
 import paige.navic.database.dao.ArtistDao
@@ -49,7 +51,7 @@ import paige.navic.database.entity.SongEntity
 import paige.navic.database.entity.SyncActionEntity
 
 @Database(
-	version = 38,
+	version = 39,
 	entities = [
 		AlbumEntity::class,
 		ArtistEntity::class,
@@ -88,7 +90,8 @@ import paige.navic.database.entity.SyncActionEntity
 		AutoMigration(from = 34, to = 35),
 		AutoMigration(from = 35, to = 36),
 		AutoMigration(from = 36, to = 37),
-		AutoMigration(from = 37, to = 38)
+		AutoMigration(from = 37, to = 38),
+		AutoMigration(from = 38, to = 39, spec = ArtistMetadataColumns::class)
 	]
 )
 @ColumnTypeConverters(Converters::class)
@@ -108,3 +111,6 @@ abstract class CacheDatabase : RoomDatabase() {
 	abstract fun songDao(): SongDao
 	abstract fun syncActionDao(): SyncActionDao
 }
+
+@RenameColumn(tableName = "ArtistEntity", fromColumnName = "lastFmUrl", toColumnName = "externalUrl")
+internal class ArtistMetadataColumns : AutoMigrationSpec

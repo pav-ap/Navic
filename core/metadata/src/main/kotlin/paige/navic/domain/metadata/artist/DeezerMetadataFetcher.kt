@@ -51,18 +51,21 @@ class DeezerMetadataFetcher(
 				?: matchingArtist["picture_medium"]?.jsonPrimitive?.contentOrNull
 
 			val deezerId = matchingArtist["id"]?.jsonPrimitive?.contentOrNull
+			val externalUrl = matchingArtist["link"]?.jsonPrimitive?.contentOrNull
+			val listeners = matchingArtist["nb_fan"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
 			val similarArtistNames = if (deezerId != null) {
 				fetchRelatedArtists(deezerId, artistName)
 			} else {
 				emptyList()
 			}
 
-			if (imageUrl.isNullOrBlank() && similarArtistNames.isEmpty()) return null
+			if (imageUrl.isNullOrBlank() && similarArtistNames.isEmpty() && listeners == null) return null
 
 			ArtistMetadataResult(
 				imageUrl = imageUrl,
 				bio = null,
-				lastFmUrl = null,
+				externalUrl = externalUrl,
+				listeners = listeners,
 				similarArtistNames = similarArtistNames
 			)
 		} catch (e: Exception) {

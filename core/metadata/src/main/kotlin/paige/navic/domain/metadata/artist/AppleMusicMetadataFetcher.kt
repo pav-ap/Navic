@@ -78,10 +78,11 @@ class AppleMusicMetadataFetcher(
 
 			var bio: String? = null
 			var imageUrl: String? = null
+			var externalUrl: String? = null
 			var similarArtistNames = emptyList<String>()
 
 			for (country in COUNTRIES) {
-				if (bio != null && imageUrl != null && similarArtistNames.isNotEmpty()) break
+				if (bio != null && imageUrl != null && externalUrl != null && similarArtistNames.isNotEmpty()) break
 
 				val pageUrl = "https://music.apple.com/$country/artist/-/$artistId"
 				val pageResponse = client.get(pageUrl) {
@@ -98,17 +99,20 @@ class AppleMusicMetadataFetcher(
 				if (imageUrl == null && !pageData.imageUrl.isNullOrBlank()) {
 					imageUrl = pageData.imageUrl
 				}
+				if (externalUrl == null) {
+					externalUrl = pageUrl
+				}
 				if (similarArtistNames.isEmpty()) {
 					similarArtistNames = extractSimilarArtists(html, artistName)
 				}
 			}
 
-			if (bio.isNullOrBlank() && imageUrl.isNullOrBlank() && similarArtistNames.isEmpty()) return null
+			if (bio.isNullOrBlank() && imageUrl.isNullOrBlank() && externalUrl.isNullOrBlank() && similarArtistNames.isEmpty()) return null
 
 			val result = ArtistMetadataResult(
 				imageUrl = imageUrl,
 				bio = bio,
-				lastFmUrl = null,
+				externalUrl = externalUrl,
 				similarArtistNames = similarArtistNames
 			)
 			pageDataCache.put(artistId, result)

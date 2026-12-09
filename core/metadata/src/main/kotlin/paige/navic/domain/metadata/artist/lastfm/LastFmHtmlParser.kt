@@ -14,6 +14,7 @@ internal data class LastFmArtistPage(
 	val artistUrl: String?,
 	val imageUrl: String?,
 	val bio: String?,
+	val listeners: Long?,
 	val similarArtists: List<String>
 )
 
@@ -42,6 +43,7 @@ internal object LastFmHtmlParser {
 			artistUrl = canonicalUrl(doc),
 			imageUrl = extractImage(doc),
 			bio = extractTruncatedBio(doc),
+			listeners = extractListeners(doc),
 			similarArtists = doc.select("h3.artist-similar-artists-sidebar-item-name a")
 				.map { it.text().trim() }
 		)
@@ -105,6 +107,16 @@ internal object LastFmHtmlParser {
 		val block = doc.select("div.wiki-block-inner-2").maxByOrNull { it.text().length } ?: return null
 		block.select("a").remove()
 		return cleanBio(block.wholeText())
+	}
+
+	// the desktop and mobile header both render a listeners counter, title holds the exact number
+	private fun extractListeners(doc: Document): Long? {
+		val item = doc.select("li.header-metadata-tnew-item").firstOrNull { element ->
+			element.selectFirst("h4.header-metadata-tnew-title")
+				?.text()?.trim()?.equals("Listeners", ignoreCase = true) == true
+		} ?: return null
+		val raw = item.selectFirst("abbr[title]")?.attr("title") ?: return null
+		return raw.filter(Char::isDigit).toLongOrNull()
 	}
 
 	private fun cleanBio(raw: String): String? {

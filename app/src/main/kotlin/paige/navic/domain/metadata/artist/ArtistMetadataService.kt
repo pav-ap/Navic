@@ -75,14 +75,15 @@ class ArtistMetadataService(
 
 		var imageUrl: String? = null
 		var bio: String? = null
-		var lastFmUrl: String? = null
+		var externalUrl: String? = null
+		var listeners: Long? = null
 		val similarArtistNames = mutableListOf<String>()
 
 		val config = preferenceManager.artistMetadataProviders.normalized()
 		val enabledProviders = config.providers.filter { it.enabled }
 
 		for ((host) in enabledProviders) {
-			if (imageUrl != null && bio != null && lastFmUrl != null && similarArtistNames.isNotEmpty()) {
+			if (imageUrl != null && bio != null && externalUrl != null && listeners != null && similarArtistNames.isNotEmpty()) {
 				break
 			}
 
@@ -106,8 +107,11 @@ class ArtistMetadataService(
 				if (bio == null && !result.bio.isNullOrBlank()) {
 					bio = result.bio
 				}
-				if (lastFmUrl == null && !result.lastFmUrl.isNullOrBlank()) {
-					lastFmUrl = result.lastFmUrl
+				if (externalUrl == null && !result.externalUrl.isNullOrBlank()) {
+					externalUrl = result.externalUrl
+				}
+				if (listeners == null && result.listeners != null) {
+					listeners = result.listeners
 				}
 				if (similarArtistNames.isEmpty() && result.similarArtistNames.isNotEmpty()) {
 					similarArtistNames.addAll(result.similarArtistNames)
@@ -120,7 +124,8 @@ class ArtistMetadataService(
 		return ArtistMetadataResult(
             imageUrl = imageUrl,
             bio = bio,
-            lastFmUrl = lastFmUrl,
+            externalUrl = externalUrl,
+            listeners = listeners,
             similarArtistNames = similarArtistNames
         )
 	}
@@ -133,14 +138,14 @@ class ArtistMetadataService(
 		return runCatching {
 			val artistInfo = server.getArtistInfo(artistId)
 			val bio = artistInfo.biography.takeIf { !it.isNullOrBlank() }
-			val lastFmUrl = artistInfo.lastFmUrl.takeIf { !it.isNullOrBlank() }
+			val externalUrl = artistInfo.lastFmUrl.takeIf { !it.isNullOrBlank() }
 			val serverImageUrl = artistInfo.largeImageUrl
 				?: artistInfo.mediumImageUrl
 				?: artistInfo.smallImageUrl
-            ArtistMetadataResult(
+			ArtistMetadataResult(
                 imageUrl = serverImageUrl,
                 bio = bio,
-                lastFmUrl = lastFmUrl
+                externalUrl = externalUrl
             )
 		}.getOrNull()
 	}

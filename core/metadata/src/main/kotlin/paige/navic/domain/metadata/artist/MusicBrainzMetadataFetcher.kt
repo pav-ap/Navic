@@ -148,7 +148,7 @@ class MusicBrainzMetadataFetcher(
 		return ArtistMetadataResult(
 			imageUrl = imageUrl,
 			bio = bio,
-			lastFmUrl = null,
+			externalUrl = "https://musicbrainz.org/artist/$mbid",
 			similarArtistNames = similarArtistNames
 		)
 	}
