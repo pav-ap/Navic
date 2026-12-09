@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -36,7 +37,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import org.koin.compose.koinInject
 import paige.navic.R
 import paige.navic.icons.Icons
-import paige.navic.icons.brand.LastFM
+import paige.navic.icons.outlined.External
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
 import paige.navic.ui.component.dialog.LinkConfirmationDialog
@@ -69,91 +69,82 @@ fun ArtistBioSheet(
 			(link as? LinkAnnotation.Url)?.let { linkToOpen = it.url }
 		}
 	}
+	val linkColor = MaterialTheme.colorScheme.primary
+	val bioText = remember(biography, linkColor, linkInteractionListener) {
+		biography.asAnnotatedBio(linkColor, linkInteractionListener)
+	}
 
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest,
 		sheetTitle = artistName
 	) {
-		Column(
+		Row(
 			modifier = Modifier
 				.fillMaxWidth()
-				.padding(horizontal = 20.dp)
-				.padding(bottom = 24.dp)
-				.verticalScroll(rememberScrollState()),
-			verticalArrangement = Arrangement.spacedBy(16.dp)
+				.padding(
+					horizontal = 24.dp,
+					vertical = 12.dp
+				),
+			horizontalArrangement = Arrangement.spacedBy(16.dp),
+			verticalAlignment = Alignment.CenterVertically
 		) {
+			CoverArt(
+				coverArtId = coverArtId,
+				modifier = Modifier.size(64.dp),
+				shape = preferenceManager.artistImageShape.decreasedShape,
+				contentScale = ContentScale.Fit
+			)
+
 			Row(
-				modifier = Modifier.fillMaxWidth(),
-				horizontalArrangement = Arrangement.spacedBy(16.dp),
 				verticalAlignment = Alignment.CenterVertically
 			) {
-				CoverArt(
-					coverArtId = coverArtId,
-					modifier = Modifier.size(64.dp),
-					shape = preferenceManager.artistImageShape.decreasedShape
-				)
 				Column(
-					verticalArrangement = Arrangement.spacedBy(4.dp)
+					modifier = Modifier
+						.fillMaxWidth()
+						.weight(1f)
 				) {
 					Text(
 						text = artistName,
-						style = MaterialTheme.typography.titleLarge.copy(
-							fontWeight = FontWeight.Bold
-						),
+						style = MaterialTheme.typography.titleLargeEmphasized,
 						color = MaterialTheme.colorScheme.onSurface
 					)
-					Surface(
-						shape = MaterialTheme.shapes.small,
-						color = MaterialTheme.colorScheme.secondaryContainer
-					) {
-						Text(
-							text = stringResource(R.string.title_artist),
-							style = MaterialTheme.typography.labelSmall,
-							color = MaterialTheme.colorScheme.onSecondaryContainer,
-							modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-						)
-					}
+					Text(
+						style = MaterialTheme.typography.labelSmall,
+						text = stringResource(R.string.title_artist)
+					)
 				}
-			}
 
-			Surface(
-				modifier = Modifier.fillMaxWidth(),
-				shape = MaterialTheme.shapes.extraLarge,
-				color = MaterialTheme.colorScheme.surfaceContainerLow
-			) {
-				val linkColor = MaterialTheme.colorScheme.primary
-				val bioText = remember(biography, linkColor, linkInteractionListener) {
-					biography.asAnnotatedBio(linkColor, linkInteractionListener)
-				}
-				Text(
-					text = bioText,
-					style = MaterialTheme.typography.bodyMedium.copy(
-						lineHeight = 22.sp
-					),
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier.padding(20.dp)
-				)
-			}
-
-			if (!lastFmUrl.isNullOrBlank()) {
-				FilledTonalButton(
-					onClick = { uriHandler.openUri(lastFmUrl) },
-					modifier = Modifier.fillMaxWidth(),
-					shape = MaterialTheme.shapes.large
-				) {
-					Row(
-						horizontalArrangement = Arrangement.spacedBy(8.dp),
-						verticalAlignment = Alignment.CenterVertically
+				if (!lastFmUrl.isNullOrBlank()) {
+					IconButton(
+						onClick = { uriHandler.openUri(lastFmUrl) }
 					) {
 						Icon(
-							imageVector = Icons.Brand.LastFM,
-							contentDescription = null,
-							modifier = Modifier.size(18.dp)
+							imageVector = Icons.Outlined.External,
+							contentDescription = null
 						)
-						Text(stringResource(R.string.action_view_on_lastfm))
 					}
 				}
 			}
+		}
+
+		Surface(
+			modifier = Modifier
+				.fillMaxWidth()
+				.verticalScroll(rememberScrollState())
+				.padding(
+					horizontal = 18.dp
+				),
+			shape = MaterialTheme.shapes.large
+		)
+		{
+			Text(
+				text = bioText,
+				style = MaterialTheme.typography.bodyMedium.copy(
+					lineHeight = 22.sp
+				),
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				modifier = Modifier.padding(12.dp)
+			)
 		}
 	}
 

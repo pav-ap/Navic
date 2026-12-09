@@ -45,18 +45,18 @@ class LastFmMetadataFetcher(
 		val pagePath = if (!musicBrainzId.isNullOrBlank()) "mbid/$musicBrainzId" else encodedName
 		val mainUrl = "$BASE_URL/$pagePath"
 
-		val mainHtml = loader.load(mainUrl, selector = ".header-new") ?: return null
+		val mainHtml = loader.load(mainUrl) ?: return null
 		val page = LastFmHtmlParser.parseArtistPage(mainHtml, mainUrl)
 		val artistUrl = page.artistUrl ?: "$BASE_URL/$encodedName"
 
 		val wikiUrl = "${artistUrl.trimEnd('/')}/+wiki"
-		val bio = loader.load(wikiUrl, selector = ".wiki-content")
+		val bio = loader.load(wikiUrl)
 			?.let { LastFmHtmlParser.parseWiki(it, wikiUrl) }
 			?: page.bio
 
 		val imageUrl = page.imageUrl ?: run {
 			val galleryUrl = "${artistUrl.trimEnd('/')}/+images"
-			loader.load(galleryUrl, selector = ".image-list-item")
+			loader.load(galleryUrl)
 				?.let { LastFmHtmlParser.parseGalleryImage(it, galleryUrl) }
 		}
 
