@@ -21,6 +21,7 @@ import paige.navic.core.common.compat.PlatformSupport
 import paige.navic.core.designsystem.R
 import paige.navic.domain.model.settings.FontOption
 import paige.navic.preferences.PreferenceManager
+import java.io.File
 
 private val defaultTypography = Typography()
 
@@ -68,7 +69,7 @@ fun defaultFont(
 			FontOption.System -> FontFamily.Default
 			FontOption.GoogleSans -> googleSans
 			FontOption.OneUISans -> if (PlatformSupport.SUPPORTS_ONE_UI_SANS) oneUiSans else FontFamily.Default
-			FontOption.Custom -> FontFamily.Default
+			FontOption.Custom -> FontFamily(Font(File(preferenceManager.fontPath)))
 		}
 	}
 }

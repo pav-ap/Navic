@@ -40,6 +40,7 @@ import paige.navic.ui.screen.search.viewmodel.SearchViewModel
 import paige.navic.ui.screen.settings.NavtabsConfigStore
 import paige.navic.ui.screen.settings.viewmodel.ArtistMetadataProvidersViewModel
 import paige.navic.ui.screen.settings.viewmodel.CoverArtProvidersViewModel
+import paige.navic.ui.screen.settings.viewmodel.FontsViewModel
 import paige.navic.ui.screen.settings.viewmodel.LyricsPriorityViewModel
 import paige.navic.ui.screen.settings.viewmodel.NavtabsViewModel
 import paige.navic.ui.screen.settings.viewmodel.SettingsDataStorageViewModel
@@ -206,4 +207,5 @@ val viewModelModule = module {
 	viewModelOf(::StatisticsViewModel)
 	viewModelOf(::ChatViewModel)
 	viewModelOf(::LoginViewModel)
+	viewModelOf(::FontsViewModel)
 }

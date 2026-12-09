@@ -6,49 +6,76 @@
 
 package paige.navic.ui.screen.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
 import paige.navic.core.common.compat.PlatformSupport
 import paige.navic.core.ui.component.SegmentedListItem
 import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.SwipeToDismissBox
 import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.designsystem.theme.googleSans
 import paige.navic.designsystem.theme.oneUiSans
 import paige.navic.domain.model.settings.FontOption
 import paige.navic.icons.Icons
+import paige.navic.icons.outlined.Add
 import paige.navic.icons.outlined.Check
+import paige.navic.icons.outlined.Delete
 import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.screen.settings.viewmodel.FontsViewModel
+import java.io.File
 
 @Composable
 fun FontsScreen() {
+	val viewModel = koinViewModel<FontsViewModel>()
+	val fontPaths by viewModel.fontPaths.collectAsStateWithLifecycle()
 	val preferenceManager = koinInject<PreferenceManager>()
+
 	Scaffold(
 		topBar = { NestedTopBar({ Text(stringResource(R.string.title_choose_font)) }) }
 	) { contentPadding ->
@@ -63,10 +90,26 @@ fun FontsScreen() {
 				)
 			) {
 				inbuiltFonts(
-					onSelectFont = { preferenceManager.font = it },
+					onSelectFont = {
+						preferenceManager.font = it
+						preferenceManager.fontPath = ""
+					},
 					selectedFont = preferenceManager.font
 				)
-				externalFonts()
+				externalFonts(
+					fontPaths = fontPaths,
+					onSelectFont = {
+						preferenceManager.font = FontOption.Custom
+						preferenceManager.fontPath = it
+					},
+					selectedFont = preferenceManager.fontPath,
+					onImportFont = viewModel::importFont,
+					onDeleteFont = {
+						preferenceManager.font = FontOption.GoogleSans
+						preferenceManager.fontPath = ""
+						viewModel.deleteFont(it)
+					}
+				)
 			}
 		}
 	}
@@ -131,8 +174,90 @@ private fun LazyListScope.inbuiltFonts(
 	}
 }
 
-private fun LazyListScope.externalFonts() {
-	//heading(R.string.title_fonts_external)
+private fun LazyListScope.externalFonts(
+	fontPaths: ImmutableList<String>,
+	onSelectFont: (String) -> Unit,
+	selectedFont: String,
+	onImportFont: (Uri) -> Unit,
+	onDeleteFont: (String) -> Unit
+) {
+	heading(R.string.title_fonts_external)
+	itemsIndexed(fontPaths) { index, path ->
+		val file = remember { File(path) }
+
+		val dismissState = rememberSwipeToDismissBoxState()
+		val scope = rememberCoroutineScope()
+
+		val itemShape = SegmentedListItemDefaults.segmentedShapes(
+			index = index,
+			count = fontPaths.size,
+			dismissDirection = dismissState.dismissDirection
+		)
+
+		SwipeToDismissBox(
+			state = dismissState,
+			onDismiss = {
+				onDeleteFont(path)
+				scope.launch {
+					dismissState.reset()
+				}
+			},
+			backgroundContent = {
+				Box(
+					modifier = Modifier
+						.fillMaxSize()
+						.clip(itemShape.shape)
+						.background(MaterialTheme.colorScheme.errorContainer)
+						.padding(horizontal = 20.dp)
+				) {
+					Icon(
+						imageVector = Icons.Outlined.Delete,
+						contentDescription = stringResource(R.string.action_delete),
+						tint = MaterialTheme.colorScheme.onErrorContainer,
+						modifier = Modifier.align(
+							when (dismissState.dismissDirection) {
+								SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+								else -> Alignment.CenterEnd
+							}
+						)
+					)
+				}
+			}
+		) {
+			FontRow(
+				fontName = file.name,
+				fontFamily = FontFamily(Font(file)),
+				index = index,
+				count = fontPaths.size,
+				onClick = { onSelectFont(path) },
+				selected = selectedFont == path
+			)
+		}
+	}
+	item {
+		val localFileChooserLauncher = rememberLauncherForActivityResult(
+			contract = ActivityResultContracts.OpenDocument(),
+			onResult = {
+				it?.let { onImportFont(it) }
+			}
+		)
+		FilledTonalButton(
+			modifier = Modifier.padding(top = 8.dp),
+			onClick = {
+				localFileChooserLauncher.launch(
+					arrayOf(
+						"font/*",
+						"application/x-font-*",
+						"application/font-*"
+					)
+				)
+			}
+		) {
+			Icon(Icons.Outlined.Add, null)
+			Spacer(Modifier.width(8.dp))
+			Text(stringResource(R.string.action_import_font))
+		}
+	}
 }
 
 @Composable

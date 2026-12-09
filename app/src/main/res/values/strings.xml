@@ -47,6 +47,7 @@
 	<string name="title_shares">Shares</string>
 	<string name="title_choose_font">Application font</string>
 	<string name="title_fonts_inbuilt">Built-in</string>
+	<string name="title_fonts_external">External</string>
 	<string name="title_more_by_artist">More by %1$s</string>
 	<string name="title_disc_number">Disc %1$s</string>
 	<string name="title_genres">Genres</string>
@@ -403,6 +404,7 @@
 	<string name="action_track_info">View track info</string>
 	<string name="action_view_album">View album</string>
 	<string name="action_view_artist">View artist</string>
+	<string name="action_import_font">Import</string>
 	<string name="action_star">Star</string>
 	<string name="action_remove_star">Unstar</string>
 	<string name="action_download">Download</string>
