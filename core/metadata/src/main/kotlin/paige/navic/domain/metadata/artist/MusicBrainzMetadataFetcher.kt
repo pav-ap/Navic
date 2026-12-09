@@ -83,12 +83,16 @@ class MusicBrainzMetadataFetcher(
 	private suspend fun fetchByMbid(mbid: String): ArtistMetadataResult? {
 		var imageUrl: String? = null
 		var bio: String? = null
+		var location: String? = null
+		var bornYear: String? = null
+		var yearsActive: String? = null
+		val genres = mutableListOf<String>()
 		val similarArtistNames = mutableListOf<String>()
 
 		try {
 			val response = client.get("https://musicbrainz.org/ws/2/artist/$mbid") {
 				header(HttpHeaders.UserAgent, USER_AGENT)
-				parameter("inc", "url-rels+artist-rels+annotation")
+				parameter("inc", "url-rels+artist-rels+annotation+tags")
 				parameter("fmt", "json")
 			}
 			if (!response.status.isSuccess()) return null
@@ -104,6 +108,32 @@ class MusicBrainzMetadataFetcher(
 			if (!rawBio.isNullOrBlank()) {
 				bio = HtmlUtils.cleanBiographyHtml(rawBio)
 			}
+
+			val artistType = root["type"]?.jsonPrimitive?.contentOrNull
+			location = root["area"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+				?: root["begin-area"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+					?: root["country"]?.jsonPrimitive?.contentOrNull
+
+			val lifeSpan = root["life-span"]?.jsonObject
+			val begin = lifeSpan?.get("begin")?.jsonPrimitive?.contentOrNull
+			val end = lifeSpan?.get("end")?.jsonPrimitive?.contentOrNull
+			if (!begin.isNullOrBlank()) {
+				if (artistType == "Person") {
+					bornYear = begin.take(4)
+				} else {
+					yearsActive = "${begin.take(4)} – ${end?.take(4) ?: "present"}"
+				}
+			}
+
+			root["tags"]?.jsonArray
+				?.mapNotNull { it.jsonObject }
+				?.sortedByDescending {
+					it["count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+				}
+				?.mapNotNull { it["name"]?.jsonPrimitive?.contentOrNull?.trim() }
+				?.filter { it.isNotBlank() }
+				?.take(5)
+				?.forEach(genres::add)
 
 			val relations = root["relations"]?.jsonArray
 			if (relations != null) {
@@ -143,12 +173,16 @@ class MusicBrainzMetadataFetcher(
 			Logger.w(TAG, "Failed to fetch MusicBrainz data for $mbid", e)
 		}
 
-		if (imageUrl.isNullOrBlank() && bio.isNullOrBlank() && similarArtistNames.isEmpty()) return null
+		if (imageUrl.isNullOrBlank() && bio.isNullOrBlank() && similarArtistNames.isEmpty() && genres.isEmpty() && location.isNullOrBlank()) return null
 
 		return ArtistMetadataResult(
 			imageUrl = imageUrl,
 			bio = bio,
 			externalUrl = "https://musicbrainz.org/artist/$mbid",
+			location = location,
+			bornYear = bornYear,
+			yearsActive = yearsActive,
+			genres = genres,
 			similarArtistNames = similarArtistNames
 		)
 	}

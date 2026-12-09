@@ -15,6 +15,8 @@ import androidx.room3.RewriteQueriesToDropUnusedColumns
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.AutoMigrationSpec
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import paige.navic.database.dao.AlbumDao
 import paige.navic.database.dao.ArtistDao
 import paige.navic.database.dao.DownloadDao
@@ -51,7 +53,7 @@ import paige.navic.database.entity.SongEntity
 import paige.navic.database.entity.SyncActionEntity
 
 @Database(
-	version = 39,
+	version = 41,
 	entities = [
 		AlbumEntity::class,
 		ArtistEntity::class,
@@ -91,7 +93,9 @@ import paige.navic.database.entity.SyncActionEntity
 		AutoMigration(from = 35, to = 36),
 		AutoMigration(from = 36, to = 37),
 		AutoMigration(from = 37, to = 38),
-		AutoMigration(from = 38, to = 39, spec = ArtistMetadataColumns::class)
+		AutoMigration(from = 38, to = 39, spec = ArtistMetadataColumns::class),
+		AutoMigration(from = 39, to = 40),
+		AutoMigration(from = 40, to = 41, spec = ArtistBiographyColumns::class)
 	]
 )
 @ColumnTypeConverters(Converters::class)
@@ -114,3 +118,10 @@ abstract class CacheDatabase : RoomDatabase() {
 
 @RenameColumn(tableName = "ArtistEntity", fromColumnName = "lastFmUrl", toColumnName = "externalUrl")
 internal class ArtistMetadataColumns : AutoMigrationSpec
+
+// new biography fields are missing on old rows, so let the worker try them once more
+internal class ArtistBiographyColumns : AutoMigrationSpec {
+	override suspend fun onPostMigrate(connection: SQLiteConnection) {
+		connection.execSQL("UPDATE ArtistEntity SET metadataFetchedAt = NULL")
+	}
+}

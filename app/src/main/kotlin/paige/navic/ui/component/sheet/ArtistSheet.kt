@@ -85,6 +85,7 @@ fun ArtistSheet(
 			leadingContent = {
 				CoverArt(
 					coverArtId = artist.coverArtId,
+					coverVersion = artist.metadataFetchedAt?.toString(),
 					isArtist = true,
 					modifier = Modifier.size(50.dp),
 					shape = preferenceManager.artistImageShape.decreasedShape

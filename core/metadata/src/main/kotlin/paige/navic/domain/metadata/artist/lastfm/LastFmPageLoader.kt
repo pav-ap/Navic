@@ -33,4 +33,4 @@ class LastFmHttpLoader(
 }
 
 internal fun String.isChallengePage(): Boolean =
-	contains("Client Challenge") || contains("Rate Limited")
+	contains("Client Challenge") || contains("Rate Limited") || contains("Temporarily Unavailable")

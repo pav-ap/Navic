@@ -39,6 +39,7 @@ import paige.navic.database.entity.SyncActionType
 import paige.navic.domain.model.state.SyncUiState
 import paige.navic.domain.server.EntitySyncStatus
 import paige.navic.domain.sync.SyncActionQueue
+import paige.navic.domain.work.ArtistMetadataWorker
 import paige.navic.domain.work.LibrarySyncWorker
 import paige.navic.domain.work.SyncActionWorker
 import paige.navic.domain.work.WorkKeys
@@ -204,6 +205,7 @@ class SyncManager(
 		if (sessionManager.sessionState.value !is SessionState.Authenticated) return
 
 		schedulePeriodicWork()
+		schedulePeriodicMetadataFetch()
 
 		if (!syncImmediately) return
 
@@ -255,6 +257,33 @@ class SyncManager(
 		)
 	}
 
+	private fun schedulePeriodicMetadataFetch() {
+		Logger.i("SyncManager", "Scheduling periodic artist metadata fetch.")
+
+		val request =
+			PeriodicWorkRequestBuilder<ArtistMetadataWorker>(30, TimeUnit.MINUTES)
+				.setConstraints(
+					Constraints.Builder()
+						.setRequiredNetworkType(NetworkType.CONNECTED)
+						.setRequiresBatteryNotLow(true)
+						.build()
+				)
+				.setBackoffCriteria(
+					BackoffPolicy.EXPONENTIAL,
+					30,
+					TimeUnit.SECONDS
+				)
+				.addTag(WorkNames.METADATA_TAG)
+				.build()
+
+		workManager.enqueueUniquePeriodicWork(
+			WorkNames.ARTIST_METADATA,
+			// keep so relaunching the app doesn't reset the timer and rerun a batch
+			ExistingPeriodicWorkPolicy.KEEP,
+			request
+		)
+	}
+
 	fun triggerManualSync() {
 		if (sessionManager.sessionState.value !is SessionState.Authenticated) return
 
@@ -289,12 +318,14 @@ class SyncManager(
 		workManager.cancelUniqueWork(WorkNames.LIBRARY_SYNC_PERIODIC)
 		workManager.cancelUniqueWork(WorkNames.LIBRARY_SYNC_MANUAL)
 		workManager.cancelUniqueWork(WorkNames.SYNC_ACTIONS)
+		workManager.cancelUniqueWork(WorkNames.ARTIST_METADATA)
 	}
 
 	suspend fun stopPeriodicSyncAndWait() {
 		workManager.cancelUniqueWork(WorkNames.LIBRARY_SYNC_PERIODIC).await()
 		workManager.cancelUniqueWork(WorkNames.LIBRARY_SYNC_MANUAL).await()
 		workManager.cancelUniqueWork(WorkNames.SYNC_ACTIONS).await()
+		workManager.cancelUniqueWork(WorkNames.ARTIST_METADATA).await()
 	}
 
 	override fun enqueueAction(

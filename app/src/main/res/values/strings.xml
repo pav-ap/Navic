@@ -430,6 +430,11 @@
 	<string name="action_view_on_lastfm">View on last.fm</string>
 	<string name="action_view_on_musicbrainz">View on MusicBrainz</string>
 	<string name="action_view_artist_profile">View artist profile</string>
+	<string name="artist_metadata_from">From</string>
+	<string name="artist_metadata_born">Born</string>
+	<string name="artist_metadata_active">Active</string>
+	<string name="artist_metadata_genre">Genre</string>
+	<string name="artist_metadata_about">About</string>
 	<string name="action_lyrics">Lyrics</string>
 	<string name="action_share_lyrics">Share lyrics</string>
 	<string name="action_update_app">Update</string>

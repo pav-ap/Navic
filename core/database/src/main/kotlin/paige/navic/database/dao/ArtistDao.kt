@@ -41,6 +41,14 @@ interface ArtistDao {
 	@Query("SELECT * FROM ArtistEntity ORDER BY name COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun getArtistsPage(limit: Int, offset: Int): List<ArtistEntity>
 
+	@Query(
+		"SELECT * FROM ArtistEntity " +
+				"WHERE metadataFetchedAt IS NULL AND albumCount > 0 AND name != '[Unknown Artist]' " +
+				"ORDER BY (starredAt IS NULL) ASC, albumCount DESC, name COLLATE NOCASE " +
+				"LIMIT :limit"
+	)
+	suspend fun getArtistsNeedingMetadata(limit: Int): List<ArtistEntity>
+
 	@Query("SELECT * FROM ArtistEntity WHERE starredAt IS NOT NULL ORDER BY name COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun getStarredArtistsPage(limit: Int, offset: Int): List<ArtistEntity>
 

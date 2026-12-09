@@ -47,7 +47,7 @@ class LastFmMetadataFetcher(
 		val mainUrl = "$BASE_URL/$pagePath"
 
 		val mainHtml = load(mainUrl) ?: return null
-		val page = LastFmHtmlParser.parseArtistPage(mainHtml, mainUrl)
+		val page = LastFmHtmlParser.parseArtistPage(mainHtml, mainUrl) ?: return null
 		val artistUrl = page.artistUrl ?: "$BASE_URL/$encodedName"
 
 		val wikiUrl = "${artistUrl.trimEnd('/')}/+wiki"
@@ -65,13 +65,17 @@ class LastFmMetadataFetcher(
 			.filter { !it.equals(artistName, ignoreCase = true) }
 			.distinct()
 
-		if (imageUrl == null && bio == null && similarArtists.isEmpty() && page.listeners == null) return null
+		if (imageUrl == null && bio == null && similarArtists.isEmpty() && page.listeners == null && page.genres.isEmpty()) return null
 
 		return ArtistMetadataResult(
 			imageUrl = imageUrl,
 			bio = bio,
 			externalUrl = artistUrl,
 			listeners = page.listeners,
+			location = page.location,
+			bornYear = page.bornYear,
+			yearsActive = page.yearsActive,
+			genres = page.genres,
 			similarArtistNames = similarArtists
 		)
 	}

@@ -165,6 +165,7 @@ fun ArtistListScreenGridItem(
 		},
 		onLongClick = onLongClick,
 		coverArtId = artist.coverArtId,
+		coverVersion = artist.metadataFetchedAt?.toString(),
 		isArtist = true,
 		title = artist.name,
 		subtitle = pluralStringResource(

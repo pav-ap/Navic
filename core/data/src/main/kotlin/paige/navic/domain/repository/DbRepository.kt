@@ -49,6 +49,7 @@ import paige.navic.domain.server.SyncProgressMessage
 import paige.navic.domain.server.SyncProgressStatus
 import paige.navic.preferences.PreferenceManager
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
 
 class DbRepository(
 	private val albumDao: AlbumDao,
@@ -598,6 +599,11 @@ class DbRepository(
 					biography = remote.biography ?: existing.biography,
 					externalUrl = remote.externalUrl ?: existing.externalUrl,
 					listeners = remote.listeners ?: existing.listeners,
+					location = remote.location ?: existing.location,
+					bornYear = remote.bornYear ?: existing.bornYear,
+					yearsActive = remote.yearsActive ?: existing.yearsActive,
+					genres = remote.genres.ifEmpty { existing.genres },
+					metadataFetchedAt = existing.metadataFetchedAt,
 					similarArtistIds = remote.similarArtistIds.ifEmpty { existing.similarArtistIds },
 					starredAt = remote.starredAt ?: existing.starredAt
 				)
@@ -649,7 +655,12 @@ class DbRepository(
 		var similarIds = currentEntity.similarArtistIds
 		var externalUrl = if (force) null else currentEntity.externalUrl
 		var listeners = if (force) null else currentEntity.listeners
+		var location = if (force) null else currentEntity.location
+		var bornYear = if (force) null else currentEntity.bornYear
+		var yearsActive = if (force) null else currentEntity.yearsActive
+		var genres = if (force) emptyList() else currentEntity.genres
 		var coverArtId = if (force) null else (currentEntity.coverArtId ?: currentEntity.artistImageUrl)
+		var metadataFetched = false
 
 		if (sessionManager.server != null && !sessionManager.isLocal()) {
 			runCatching {
@@ -660,26 +671,56 @@ class DbRepository(
 			}
 		}
 
-		if (preferenceManager.artistMetadataEnabled && (force || coverArtId.isNullOrBlank() || bio.isNullOrBlank() || externalUrl.isNullOrBlank() || listeners == null || similarIds.isEmpty())) {
-			runCatching {
-				val externalMetadata = artistMetadataProvider.fetchMetadata(
-					artistId = artistId,
-					artistName = currentEntity.name,
-					musicBrainzId = currentEntity.musicBrainzId
-				)
-				if (force || coverArtId.isNullOrBlank()) coverArtId = externalMetadata.imageUrl ?: coverArtId
-				if (force || bio.isNullOrBlank()) bio = externalMetadata.bio ?: bio
-				if (force || externalUrl.isNullOrBlank()) externalUrl = externalMetadata.externalUrl ?: externalUrl
-				if (force || listeners == null) listeners = externalMetadata.listeners ?: listeners
-				if (force || similarIds.isEmpty()) {
-					val matchedIds = externalMetadata.similarArtistNames.mapNotNull { name ->
-						artistDao.searchArtistsList(name).firstOrNull()?.artistId
-					}.distinct()
-					if (matchedIds.isNotEmpty()) {
-						similarIds = matchedIds
+		if (preferenceManager.artistMetadataEnabled) {
+			val needsMetadata = force ||
+					coverArtId.isNullOrBlank() ||
+					bio.isNullOrBlank() ||
+					externalUrl.isNullOrBlank() ||
+					listeners == null ||
+					location.isNullOrBlank() ||
+					genres.isEmpty() ||
+					similarIds.isEmpty()
+
+			if (!needsMetadata) {
+				metadataFetched = true
+			} else {
+				runCatching {
+					val externalMetadata = artistMetadataProvider.fetchMetadata(
+						artistId = artistId,
+						artistName = currentEntity.name,
+						musicBrainzId = currentEntity.musicBrainzId
+					)
+					if (force || coverArtId.isNullOrBlank()) coverArtId =
+						externalMetadata.imageUrl ?: coverArtId
+					if (force || bio.isNullOrBlank()) bio = externalMetadata.bio ?: bio
+					if (force || externalUrl.isNullOrBlank()) externalUrl =
+						externalMetadata.externalUrl ?: externalUrl
+					if (force || listeners == null) listeners =
+						externalMetadata.listeners ?: listeners
+					if (force || location.isNullOrBlank()) location =
+						externalMetadata.location ?: location
+					if (force || bornYear.isNullOrBlank()) bornYear =
+						externalMetadata.bornYear ?: bornYear
+					if (force || yearsActive.isNullOrBlank()) yearsActive =
+						externalMetadata.yearsActive ?: yearsActive
+					if (force || genres.isEmpty()) genres =
+						externalMetadata.genres.ifEmpty { genres }
+					if (force || similarIds.isEmpty()) {
+						val matchedIds = externalMetadata.similarArtistNames.mapNotNull { name ->
+							artistDao.searchArtistsList(name).firstOrNull()?.artistId
+						}.distinct()
+						if (matchedIds.isNotEmpty()) {
+							similarIds = matchedIds
+						}
 					}
-				}
+				}.onSuccess { metadataFetched = true }
 			}
+		}
+
+		val metadataFetchedAt = if (metadataFetched) {
+			Clock.System.now().toEpochMilliseconds()
+		} else {
+			currentEntity.metadataFetchedAt
 		}
 
 		val updatedEntity = currentEntity.copy(
@@ -687,6 +728,11 @@ class DbRepository(
 			similarArtistIds = similarIds,
 			externalUrl = externalUrl,
 			listeners = listeners,
+			location = location,
+			bornYear = bornYear,
+			yearsActive = yearsActive,
+			genres = genres,
+			metadataFetchedAt = metadataFetchedAt,
 			coverArtId = coverArtId,
 			artistImageUrl = coverArtId
 		)

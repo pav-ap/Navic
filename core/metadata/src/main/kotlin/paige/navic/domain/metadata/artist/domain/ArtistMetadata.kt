@@ -11,6 +11,10 @@ data class ArtistMetadataResult(
 	val bio: String? = null,
 	val externalUrl: String? = null,
 	val listeners: Long? = null,
+	val location: String? = null,
+	val bornYear: String? = null,
+	val yearsActive: String? = null,
+	val genres: List<String> = emptyList(),
 	val similarArtistNames: List<String> = emptyList()
 )
 

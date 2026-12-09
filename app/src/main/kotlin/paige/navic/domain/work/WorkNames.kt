@@ -12,10 +12,12 @@ object WorkNames {
 	const val LIBRARY_SYNC_PERIODIC = "library_sync_periodic"
 	const val LIBRARY_SYNC_MANUAL = "library_sync_manual"
 	const val SYNC_ACTIONS = "sync_actions"
+	const val ARTIST_METADATA = "artist_metadata"
 
 	const val DOWNLOAD_TAG = "download"
 	const val SYNC_TAG = "sync"
 	const val SYNC_ACTION_TAG = "sync_action"
+	const val METADATA_TAG = "metadata"
 }
 
 object WorkKeys {

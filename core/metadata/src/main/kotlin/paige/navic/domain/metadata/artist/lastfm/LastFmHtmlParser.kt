@@ -15,6 +15,10 @@ internal data class LastFmArtistPage(
 	val imageUrl: String?,
 	val bio: String?,
 	val listeners: Long?,
+	val location: String?,
+	val bornYear: String?,
+	val yearsActive: String?,
+	val genres: List<String>,
 	val similarArtists: List<String>
 )
 
@@ -25,7 +29,10 @@ internal object LastFmHtmlParser {
 		"default_artist",
 		"noimage",
 		"avatar170s/2a96cbd8",
-		"770x0/2a96cbd8"
+		"770x0/2a96cbd8",
+		"lastfm_logo",
+		"static/images/lastfm",
+		"lastfm-logo"
 	)
 
 	private val BIO_PLACEHOLDERS = listOf(
@@ -36,14 +43,24 @@ internal object LastFmHtmlParser {
 	)
 
 	private val BACKGROUND_IMAGE_REGEX = Regex("""url\(['"]?([^'")]+)""")
+	private val YEAR_REGEX = Regex("""\b(1[89]\d{2}|20\d{2})\b""")
 
-	fun parseArtistPage(html: String, baseUrl: String): LastFmArtistPage {
+	fun parseArtistPage(html: String, baseUrl: String): LastFmArtistPage? {
 		val doc = Jsoup.parse(html, baseUrl)
+		if (!isArtistPage(doc)) return null
+		val metadata = extractMetadata(doc)
+		val born = metadata["born"]
+		val bornLocation = born?.substringAfter(',', "")?.trim()?.takeIf { it.isNotBlank() }
 		return LastFmArtistPage(
 			artistUrl = canonicalUrl(doc),
 			imageUrl = extractImage(doc),
 			bio = extractTruncatedBio(doc),
 			listeners = extractListeners(doc),
+			location = metadata["founded in"] ?: metadata["hometown"] ?: metadata["born in"]
+			?: bornLocation,
+			bornYear = born?.let { YEAR_REGEX.find(it)?.value },
+			yearsActive = metadata["years active"],
+			genres = extractGenres(doc),
 			similarArtists = doc.select("h3.artist-similar-artists-sidebar-item-name a")
 				.map { it.text().trim() }
 		)
@@ -88,6 +105,14 @@ internal object LastFmHtmlParser {
 		}
 	}
 
+	// 404 and "temporarily unavailable" pages still have a canonical url and a last.fm logo og:image
+	private fun isArtistPage(doc: Document): Boolean {
+		val title = doc.title()
+		return doc.selectFirst("h1.header-new-title") != null &&
+				!title.contains("Page Not Found", ignoreCase = true) &&
+				!title.contains("Temporarily Unavailable", ignoreCase = true)
+	}
+
 	private fun canonicalUrl(doc: Document): String? {
 		return doc.selectFirst("link[rel=canonical]")?.absUrl("href")?.takeIf { it.isNotBlank() }
 			?: doc.selectFirst("meta[property=og:url]")?.attr("content")?.takeIf { it.isNotBlank() }
@@ -118,6 +143,25 @@ internal object LastFmHtmlParser {
 		val raw = item.selectFirst("abbr[title]")?.attr("title") ?: return null
 		return raw.filter(Char::isDigit).toLongOrNull()
 	}
+
+	private fun extractMetadata(doc: Document): Map<String, String> {
+		val description = doc.selectFirst("dl.catalogue-metadata") ?: return emptyMap()
+		val values = description.select("dd.catalogue-metadata-description")
+		return description.select("dt.catalogue-metadata-heading")
+			.mapIndexedNotNull { index, heading ->
+				values.getOrNull(index)?.text()?.trim()
+					?.takeIf { it.isNotBlank() }
+					?.let { heading.text().trim().lowercase() to it }
+			}
+			.toMap()
+	}
+
+	private fun extractGenres(doc: Document): List<String> =
+		doc.select("section.catalogue-tags ul.tags-list li.tag a")
+			.map { it.text().trim() }
+			.filter { it.isNotBlank() }
+			.distinct()
+			.take(5)
 
 	private fun cleanBio(raw: String): String? {
 		val disclaimer = raw.indexOf("User-contributed text is available under", ignoreCase = true)

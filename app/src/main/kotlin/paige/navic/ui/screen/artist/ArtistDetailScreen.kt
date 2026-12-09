@@ -234,10 +234,13 @@ fun ArtistDetailScreen(
 						)
 						ArtistBioSheet(
 							artistName = state.artist.name,
-							coverArtId = state.artist.coverArtId,
 							biography = state.artist.biography,
 							externalUrl = state.artist.externalUrl,
 							listeners = state.artist.listeners,
+							location = state.artist.location,
+							bornYear = state.artist.bornYear,
+							yearsActive = state.artist.yearsActive,
+							genres = state.artist.genres,
 							presented = showBioSheet,
 							onDismissRequest = { showBioSheet = false }
 						)
@@ -252,6 +255,7 @@ fun ArtistDetailScreen(
 								artistName = state.artist.name,
 								starred = starred,
 								coverArtId = state.artist.coverArtId,
+								coverVersion = state.artist.metadataFetchedAt?.toString(),
 								subtitle = state.artist.biography?.stripBioHtml(),
 								innerPadding = contentPadding,
 								scrolled = scrolled,

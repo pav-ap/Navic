@@ -51,6 +51,7 @@ fun ArtistDetailScreenHeading(
 	artistName: String,
 	starred: Boolean,
 	coverArtId: String?,
+	coverVersion: String? = null,
 	subtitle: String?,
 	innerPadding: PaddingValues,
 	scrolled: Boolean,
@@ -69,6 +70,7 @@ fun ArtistDetailScreenHeading(
 		) {
 			CoverArt(
 				coverArtId = coverArtId,
+				coverVersion = coverVersion,
 				isArtist = true,
 				modifier = Modifier.fillMaxSize(),
 				shape = RectangleShape,

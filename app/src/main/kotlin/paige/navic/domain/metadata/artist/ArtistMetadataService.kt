@@ -77,13 +77,17 @@ class ArtistMetadataService(
 		var bio: String? = null
 		var externalUrl: String? = null
 		var listeners: Long? = null
+		var location: String? = null
+		var bornYear: String? = null
+		var yearsActive: String? = null
+		val genres = mutableListOf<String>()
 		val similarArtistNames = mutableListOf<String>()
 
 		val config = preferenceManager.artistMetadataProviders.normalized()
 		val enabledProviders = config.providers.filter { it.enabled }
 
 		for ((host) in enabledProviders) {
-			if (imageUrl != null && bio != null && externalUrl != null && listeners != null && similarArtistNames.isNotEmpty()) {
+			if (imageUrl != null && bio != null && externalUrl != null && listeners != null && location != null && genres.isNotEmpty() && similarArtistNames.isNotEmpty()) {
 				break
 			}
 
@@ -113,6 +117,18 @@ class ArtistMetadataService(
 				if (listeners == null && result.listeners != null) {
 					listeners = result.listeners
 				}
+				if (location.isNullOrBlank() && !result.location.isNullOrBlank()) {
+					location = result.location
+				}
+				if (bornYear.isNullOrBlank() && !result.bornYear.isNullOrBlank()) {
+					bornYear = result.bornYear
+				}
+				if (yearsActive.isNullOrBlank() && !result.yearsActive.isNullOrBlank()) {
+					yearsActive = result.yearsActive
+				}
+				if (genres.isEmpty() && result.genres.isNotEmpty()) {
+					genres.addAll(result.genres)
+				}
 				if (similarArtistNames.isEmpty() && result.similarArtistNames.isNotEmpty()) {
 					similarArtistNames.addAll(result.similarArtistNames)
 				}
@@ -126,6 +142,10 @@ class ArtistMetadataService(
             bio = bio,
             externalUrl = externalUrl,
             listeners = listeners,
+			location = location,
+			bornYear = bornYear,
+			yearsActive = yearsActive,
+			genres = genres,
             similarArtistNames = similarArtistNames
         )
 	}
