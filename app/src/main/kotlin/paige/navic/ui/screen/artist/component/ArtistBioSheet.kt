@@ -6,6 +6,8 @@
 
 package paige.navic.ui.screen.artist.component
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +35,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -79,13 +87,40 @@ fun ArtistBioSheet(
 	val bioText = remember(biography, linkColor, linkInteractionListener) {
 		biography.asAnnotatedBio(linkColor, linkInteractionListener)
 	}
+	val scrollState = rememberScrollState()
+	val backgroundColor = BottomSheetDefaults.ContainerColor
+	val shadowHeightPx = with(LocalDensity.current) { 48.dp.toPx() }
+
+	val scrolled by remember { derivedStateOf { scrollState.value > 0 } }
+	val shadowAlpha by animateFloatAsState(
+		targetValue = if (scrolled) 1f else 0f,
+		animationSpec = tween(durationMillis = 200),
+		label = "shadowAlpha"
+	)
 
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest,
 		sheetTitle = artistName
 	) {
 		Column(
-			modifier = Modifier.verticalScroll(rememberScrollState())
+			modifier = Modifier
+				.drawWithContent {
+					drawContent()
+					if (shadowAlpha > 0f) {
+						drawRect(
+							brush = Brush.verticalGradient(
+								colors = listOf(
+									backgroundColor.copy(alpha = shadowAlpha),
+									Color.Transparent
+								),
+								startY = 0f,
+								endY = shadowHeightPx
+							),
+							size = Size(width = size.width, height = shadowHeightPx)
+						)
+					}
+				}
+				.verticalScroll(scrollState)
 		) {
 			Row(
 				modifier = Modifier

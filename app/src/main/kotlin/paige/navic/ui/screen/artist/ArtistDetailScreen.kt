@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +76,7 @@ import paige.navic.designsystem.theme.NavicTheme
 import paige.navic.domain.manager.runtime.ShortcutManager
 import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.SyncManager
 import paige.navic.domain.manager.session.supportsDownloads
 import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongListType
@@ -117,6 +117,8 @@ fun ArtistDetailScreen(
 	artistId: String
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
+	val syncManager = koinInject<SyncManager>()
+	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
 
 	val viewModel = koinViewModel<ArtistDetailViewModel>(
 		key = artistId,
@@ -205,180 +207,158 @@ fun ArtistDetailScreen(
 					},
 					modifier = Modifier.fillMaxSize()
 				) { artistState ->
-				when (artistState) {
-					is UiState.Error -> Box(
-						Modifier
-							.fillMaxSize()
-							.padding(contentPadding)
-					) {
-						ErrorBox(artistState)
-					}
-
-					is UiState.Loading -> Box(Modifier.fillMaxSize()) {
-						ContainedLoadingIndicator(
+					when (artistState) {
+						is UiState.Error -> Box(
 							Modifier
-								.size(80.dp)
-								.align(Alignment.Center)
-						)
-					}
-
-					is UiState.Success -> {
-						val state = artistState.data
-						BulkDownloadDialog(
-							target = BulkDownloadTarget.Artist(
-								name = state.artist.name,
-								songIds = state.albums.flatMap { album -> album.songs.map { song -> song.id } }
-							),
-							showDialog = showDownloadDialog,
-							onDismissRequest = { showDownloadDialog = false }
-						)
-						ArtistBioSheet(
-							artistName = state.artist.name,
-							biography = state.artist.biography,
-							externalUrl = state.artist.externalUrl,
-							listeners = state.artist.listeners,
-							location = state.artist.location,
-							bornYear = state.artist.bornYear,
-							yearsActive = state.artist.yearsActive,
-							genres = state.artist.genres,
-							presented = showBioSheet,
-							onDismissRequest = { showBioSheet = false }
-						)
-						Column(
-							modifier = Modifier
 								.fillMaxSize()
-								.verticalScroll(viewModel.scrollState),
-							verticalArrangement = Arrangement.spacedBy(12.dp),
-							horizontalAlignment = Alignment.CenterHorizontally
+								.padding(contentPadding)
 						) {
-							ArtistDetailScreenHeading(
-								artistName = state.artist.name,
-								starred = starred,
-								coverArtId = state.artist.coverArtId,
-								coverVersion = state.artist.metadataFetchedAt?.toString(),
-								subtitle = state.artist.biography?.stripBioHtml(),
-								innerPadding = contentPadding,
-								scrolled = scrolled,
-								onReadMoreClick = { showBioSheet = true }
+							ErrorBox(artistState)
+						}
+
+						is UiState.Loading -> Box(Modifier.fillMaxSize()) {
+							ContainedLoadingIndicator(
+								Modifier
+									.size(80.dp)
+									.align(Alignment.Center)
 							)
-							ArtistActionButtons(
-								onPlay = { viewModel.playArtistAlbums(player) },
-								onPlayShuffled = { viewModel.playArtistAlbumsShuffled(player) },
-								onDownload = {
-									showDownloadDialog = true
-								},
-								onCancelDownload = {
-									state.albums.forEach { album ->
-										downloadManager.cancelCollectionDownload(album.songs.map { it.id })
-									}
-								},
-								onDeleteDownload = {
-									val allSongIds =
-										state.albums.flatMap { album -> album.songs.map { it.id } }
-									downloadDeletionHandler.requestDelete(
-										target = DeleteDownloadTarget.Collection(
-											state.artist.name,
-											allSongIds,
-											DownloadDeletionType.ARTIST
-										),
-										notifySnackBar = true
-									)
-								},
-								downloadStatus = downloadStatus,
-								playEnabled = state.albums.isNotEmpty(),
-								showDownloadButton = sessionManager.supportsDownloads(),
-								modifier = Modifier.padding(top = 8.dp)
+						}
+
+						is UiState.Success -> {
+							val state = artistState.data
+							BulkDownloadDialog(
+								target = BulkDownloadTarget.Artist(
+									name = state.artist.name,
+									songIds = state.albums.flatMap { album -> album.songs.map { song -> song.id } }
+								),
+								showDialog = showDownloadDialog,
+								onDismissRequest = { showDownloadDialog = false }
+							)
+							ArtistBioSheet(
+								artistName = state.artist.name,
+								biography = state.artist.biography,
+								externalUrl = state.artist.externalUrl,
+								listeners = state.artist.listeners,
+								location = state.artist.location,
+								bornYear = state.artist.bornYear,
+								yearsActive = state.artist.yearsActive,
+								genres = state.artist.genres,
+								presented = showBioSheet,
+								onDismissRequest = { showBioSheet = false }
 							)
 							Column(
 								modifier = Modifier
-									.fillMaxWidth()
-									.padding(
-										start = contentPadding.calculateStartPadding(
-											layoutDirection
-										)
-									)
-									.padding(
-										end = contentPadding.calculateEndPadding(
-											layoutDirection
-										)
-									),
+									.fillMaxSize()
+									.verticalScroll(viewModel.scrollState),
 								verticalArrangement = Arrangement.spacedBy(12.dp),
 								horizontalAlignment = Alignment.CenterHorizontally
 							) {
-								if (state.topSongs.isNotEmpty()) {
-									TopSongsList(
-										songs = state.topSongs.toImmutableList(),
-										onSongSelected = {
-											dialogViewModel.show(LibraryDialog.SongSheet(it))
-										},
-										artistId = state.artist.id
-									)
-								}
-
-								if (state.albums.isNotEmpty()) {
-									val albumList = remember(state.albums) {
-										state.albums.sortedByDescending { album -> album.playCount }
-											.toImmutableList()
-									}
-									val artistAlbumViewMode = preferenceManager.artistAlbumViewMode
-
-									Row(
-										modifier = Modifier
-											.heightIn(min = 32.dp)
-											.padding(top = 8.dp)
-											.padding(horizontal = 16.dp)
-											.fillMaxWidth(),
-										verticalAlignment = Alignment.CenterVertically,
-										horizontalArrangement = Arrangement.SpaceBetween
-									) {
-										Text(
-											stringResource(R.string.title_albums),
-											style = MaterialTheme.typography.titleMediumEmphasized,
-											fontWeight = FontWeight(600)
-										)
-										SingleChoiceSegmentedButtonRow {
-											ArtistAlbumViewMode.entries.forEachIndexed { index, mode ->
-												SegmentedButton(
-													shape = SegmentedButtonDefaults.itemShape(
-														index = index,
-														count = ArtistAlbumViewMode.entries.size
-													),
-													onClick = {
-														preferenceManager.artistAlbumViewMode = mode
-													},
-													selected = artistAlbumViewMode == mode,
-													label = {
-														val icon = when (mode) {
-															ArtistAlbumViewMode.Grid -> Icons.Outlined.Grid
-															ArtistAlbumViewMode.List -> Icons.Outlined.List
-														}
-														Icon(
-															imageVector = icon,
-															contentDescription = mode.label()
-														)
-													}
-												)
-											}
+								ArtistDetailScreenHeading(
+									artistName = state.artist.name,
+									starred = starred,
+									coverArtId = state.artist.coverArtId,
+									coverVersion = state.artist.metadataFetchedAt?.toString(),
+									subtitle = state.artist.biography?.stripBioHtml(),
+									innerPadding = contentPadding,
+									scrolled = scrolled,
+									onReadMoreClick = { showBioSheet = true }
+								)
+								ArtistActionButtons(
+									onPlay = { viewModel.playArtistAlbums(player) },
+									onPlayShuffled = { viewModel.playArtistAlbumsShuffled(player) },
+									onDownload = {
+										showDownloadDialog = true
+									},
+									onCancelDownload = {
+										state.albums.forEach { album ->
+											downloadManager.cancelCollectionDownload(album.songs.map { it.id })
 										}
+									},
+									onDeleteDownload = {
+										val allSongIds =
+											state.albums.flatMap { album -> album.songs.map { it.id } }
+										downloadDeletionHandler.requestDelete(
+											target = DeleteDownloadTarget.Collection(
+												state.artist.name,
+												allSongIds,
+												DownloadDeletionType.ARTIST
+											),
+											notifySnackBar = true
+										)
+									},
+									downloadStatus = downloadStatus,
+									playEnabled = state.albums.isNotEmpty(),
+									showDownloadButton = sessionManager.supportsDownloads(),
+									modifier = Modifier.padding(top = 8.dp)
+								)
+								Column(
+									modifier = Modifier
+										.fillMaxWidth()
+										.padding(
+											start = contentPadding.calculateStartPadding(
+												layoutDirection
+											)
+										)
+										.padding(
+											end = contentPadding.calculateEndPadding(
+												layoutDirection
+											)
+										),
+									verticalArrangement = Arrangement.spacedBy(12.dp),
+									horizontalAlignment = Alignment.CenterHorizontally
+								) {
+									if (state.topSongs.isNotEmpty()) {
+										TopSongsList(
+											songs = state.topSongs.toImmutableList(),
+											onSongSelected = {
+												dialogViewModel.show(LibraryDialog.SongSheet(it))
+											},
+											artistId = state.artist.id
+										)
 									}
 
-									when (artistAlbumViewMode) {
-										ArtistAlbumViewMode.List -> {
-											Column(
-												modifier = Modifier
-													.fillMaxWidth()
-													.padding(vertical = 4.dp),
-												verticalArrangement = Arrangement.spacedBy(0.dp)
-											) {
-												albumList.forEach { album ->
-													AlbumListScreenListItem(
-														modifier = Modifier.fillMaxWidth(),
-														album = album,
-														onLongClick = {
-															dialogViewModel.show(
-																LibraryDialog.AlbumSheet(
-																	album
-																)
+									if (state.albums.isNotEmpty()) {
+										val albumList = remember(state.albums) {
+											state.albums.sortedByDescending { album -> album.playCount }
+												.toImmutableList()
+										}
+										val artistAlbumViewMode =
+											preferenceManager.artistAlbumViewMode
+
+										Row(
+											modifier = Modifier
+												.heightIn(min = 32.dp)
+												.padding(top = 8.dp)
+												.padding(horizontal = 16.dp)
+												.fillMaxWidth(),
+											verticalAlignment = Alignment.CenterVertically,
+											horizontalArrangement = Arrangement.SpaceBetween
+										) {
+											Text(
+												stringResource(R.string.title_albums),
+												style = MaterialTheme.typography.titleMediumEmphasized,
+												fontWeight = FontWeight(600)
+											)
+											SingleChoiceSegmentedButtonRow {
+												ArtistAlbumViewMode.entries.forEachIndexed { index, mode ->
+													SegmentedButton(
+														shape = SegmentedButtonDefaults.itemShape(
+															index = index,
+															count = ArtistAlbumViewMode.entries.size
+														),
+														onClick = {
+															preferenceManager.artistAlbumViewMode =
+																mode
+														},
+														selected = artistAlbumViewMode == mode,
+														label = {
+															val icon = when (mode) {
+																ArtistAlbumViewMode.Grid -> Icons.Outlined.Grid
+																ArtistAlbumViewMode.List -> Icons.Outlined.List
+															}
+															Icon(
+																imageVector = icon,
+																contentDescription = mode.label()
 															)
 														}
 													)
@@ -386,86 +366,120 @@ fun ArtistDetailScreen(
 											}
 										}
 
-										ArtistAlbumViewMode.Grid -> {
-											val gridSize = preferenceManager.gridSize.value
-											Column(
-												modifier = Modifier
-													.fillMaxWidth()
-													.padding(horizontal = 16.dp, vertical = 8.dp),
-												verticalArrangement = Arrangement.spacedBy(12.dp)
-											) {
-												albumList.chunked(gridSize).forEach { rowAlbums ->
-													Row(
-														modifier = Modifier.fillMaxWidth(),
-														horizontalArrangement = Arrangement.spacedBy(
-															12.dp
-														)
-													) {
-														rowAlbums.forEach { album ->
-															Box(modifier = Modifier.weight(1f)) {
-																AlbumListScreenGridItem(
-																	modifier = Modifier.fillMaxWidth(),
-																	album = album,
-																	onLongClick = {
-																		dialogViewModel.show(
-																			LibraryDialog.AlbumSheet(
-																				album
-																			)
-																		)
-																	}
+										when (artistAlbumViewMode) {
+											ArtistAlbumViewMode.List -> {
+												Column(
+													modifier = Modifier
+														.fillMaxWidth()
+														.padding(vertical = 4.dp),
+													verticalArrangement = Arrangement.spacedBy(0.dp)
+												) {
+													albumList.forEach { album ->
+														AlbumListScreenListItem(
+															modifier = Modifier.fillMaxWidth(),
+															album = album,
+															onLongClick = {
+																dialogViewModel.show(
+																	LibraryDialog.AlbumSheet(
+																		album
+																	)
 																)
 															}
-														}
-														repeat(gridSize - rowAlbums.size) {
-															Spacer(modifier = Modifier.weight(1f))
-														}
+														)
 													}
+												}
+											}
+
+											ArtistAlbumViewMode.Grid -> {
+												val gridSize = preferenceManager.gridSize.value
+												Column(
+													modifier = Modifier
+														.fillMaxWidth()
+														.padding(
+															horizontal = 16.dp,
+															vertical = 8.dp
+														),
+													verticalArrangement = Arrangement.spacedBy(12.dp)
+												) {
+													albumList.chunked(gridSize)
+														.forEach { rowAlbums ->
+															Row(
+																modifier = Modifier.fillMaxWidth(),
+																horizontalArrangement = Arrangement.spacedBy(
+																	12.dp
+																)
+															) {
+																rowAlbums.forEach { album ->
+																	Box(
+																		modifier = Modifier.weight(
+																			1f
+																		)
+																	) {
+																		AlbumListScreenGridItem(
+																			modifier = Modifier.fillMaxWidth(),
+																			album = album,
+																			onLongClick = {
+																				dialogViewModel.show(
+																					LibraryDialog.AlbumSheet(
+																						album
+																					)
+																				)
+																			}
+																		)
+																	}
+																}
+																repeat(gridSize - rowAlbums.size) {
+																	Spacer(
+																		modifier = Modifier.weight(
+																			1f
+																		)
+																	)
+																}
+															}
+														}
 												}
 											}
 										}
 									}
-								}
-								if (state.appearsOnSongs.isNotEmpty()) {
-									AppearsOnList(
-										songs = state.appearsOnSongs.toImmutableList(),
-										onSongSelected = {
-											dialogViewModel.show(LibraryDialog.SongSheet(it))
-										}
-									)
-								}
-								if (state.similarArtists.isNotEmpty()) {
-									ArtCarousel(
-										stringResource(R.string.title_similar_artists),
-										state.similarArtists.toImmutableList()
-									) { artist ->
-										ArtCarouselItem(
-											coverArtId = artist.coverArtId,
-											isArtist = true,
-											title = artist.name,
-											subtitle = pluralStringResource(
-												R.plurals.count_albums,
-												artist.albumCount,
-												artist.albumCount
-											),
-											contentDescription = null,
-											onClick = dropUnlessResumed {
-												backStack.add(Screen.ArtistDetail(artist.id))
+									if (state.appearsOnSongs.isNotEmpty()) {
+										AppearsOnList(
+											songs = state.appearsOnSongs.toImmutableList(),
+											onSongSelected = {
+												dialogViewModel.show(LibraryDialog.SongSheet(it))
 											}
 										)
 									}
+									if (state.similarArtists.isNotEmpty()) {
+										ArtCarousel(
+											stringResource(R.string.title_similar_artists),
+											state.similarArtists.toImmutableList()
+										) { artist ->
+											ArtCarouselItem(
+												coverArtId = artist.coverArtId,
+												isArtist = true,
+												title = artist.name,
+												subtitle = pluralStringResource(
+													R.plurals.count_albums,
+													artist.albumCount,
+													artist.albumCount
+												),
+												contentDescription = null,
+												onClick = dropUnlessResumed {
+													backStack.add(Screen.ArtistDetail(artist.id))
+												}
+											)
+										}
+									}
 								}
+								Spacer(Modifier.height(contentPadding.calculateBottomPadding()))
 							}
-							Spacer(Modifier.height(contentPadding.calculateBottomPadding()))
 						}
 					}
 				}
-			}
 
-			SyncProgressBar(
-					modifier = Modifier
-						.align(Alignment.TopCenter)
-						.systemBarsPadding(),
-					visible = isFetchingMetadata
+				SyncProgressBar(
+					modifier = Modifier.align(Alignment.TopCenter),
+					visible = isFetchingMetadata && !syncState.isSyncing // so that we don't show DOUBLE progress bars
 				)
 			}
 

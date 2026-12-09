@@ -15,7 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -40,12 +40,12 @@ fun SyncProgressBar(
 		exit = shrinkVertically() + fadeOut()
 	) {
 		if (progress != null) {
-			LinearWavyProgressIndicator(
+			LinearProgressIndicator(
 				modifier = Modifier.fillMaxWidth(),
 				progress = { smoothedProgress }
 			)
 		} else {
-			LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+			LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 		}
 	}
 }
