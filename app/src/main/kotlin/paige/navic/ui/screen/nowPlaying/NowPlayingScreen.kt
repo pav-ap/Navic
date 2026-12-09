@@ -17,14 +17,20 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -45,13 +53,17 @@ import paige.navic.R
 import paige.navic.core.navigation.LocalNavStack
 import paige.navic.core.navigation.Screen
 import paige.navic.core.ui.component.scaffold.SheetScaffold
+import paige.navic.core.ui.component.snackbar.NavicSnackBar
+import paige.navic.core.ui.component.snackbar.SwipeableSnackBarHost
 import paige.navic.core.ui.component.toolbar.SheetActionButton
 import paige.navic.core.ui.component.toolbar.SheetToolbar
 import paige.navic.core.ui.component.toolbar.TopBarButton
 import paige.navic.di.LocalSheetState
 import paige.navic.domain.cast.CastConnectionState
+import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.settings.NowPlayingBackgroundStyle
 import paige.navic.domain.model.settings.ToolbarPosition
+import paige.navic.domain.model.snackbars.SnackBarEvent
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Cast
 import paige.navic.icons.outlined.CastConnected
@@ -89,6 +101,37 @@ fun NowPlayingScreen() {
 
 	val fcastConnectionState by player.castController.connectionState.collectAsStateWithLifecycle()
 	var castSheetOpen by rememberSaveable { mutableStateOf(false) }
+
+	val snackBarState = remember { SnackbarHostState() }
+	val snackBarManager = koinInject<SnackBarManager>()
+	val context = LocalContext.current
+
+	LaunchedEffect(Unit) {
+		snackBarManager.events.collectLatest { event ->
+			if (event !is SnackBarEvent.Actionable) return@collectLatest
+
+			val actionLabelRes = event.actionLabelRes
+			val actionLabel = actionLabelRes?.let { context.getString(it) }
+			val duration = if (actionLabelRes != null) {
+				SnackbarDuration.Long
+			} else {
+				SnackbarDuration.Short
+			}
+			val result = snackBarState.showSnackbar(
+				message = with(context) {
+					resources.getString(
+						event.resource,
+						*event.args.toTypedArray()
+					)
+				},
+				actionLabel = actionLabel,
+				duration = duration
+			)
+			if (result == SnackbarResult.ActionPerformed) {
+				event.onAction?.invoke(context)
+			}
+		}
+	}
 
 	val sheetState = LocalSheetState.current
 	val closeScope = rememberCoroutineScope()
@@ -146,6 +189,16 @@ fun NowPlayingScreen() {
 					)
 				}
 			)
+		},
+		snackBarHost = {
+			SwipeableSnackBarHost(
+				hostState = snackBarState
+			) { snackBarData, offset ->
+				NavicSnackBar(
+					snackBarData = snackBarData,
+					modifier = Modifier.offset(x = offset)
+				)
+			}
 		}
 	) { contentPadding ->
 		Box(Modifier.fillMaxSize()) {

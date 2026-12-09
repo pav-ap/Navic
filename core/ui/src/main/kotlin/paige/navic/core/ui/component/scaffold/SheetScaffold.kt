@@ -22,6 +22,7 @@ import paige.navic.preferences.PreferenceManager
 fun SheetScaffold(
 	toolbar: @Composable (windowInsets: WindowInsets) -> Unit,
 	toolbarPosition: ToolbarPosition? = null,
+	snackBarHost: @Composable () -> Unit = {},
 	floatingActionButton: @Composable () -> Unit = {},
 	content: @Composable (contentPadding: PaddingValues) -> Unit
 ) {
@@ -46,6 +47,7 @@ fun SheetScaffold(
 				)
 			}
 		},
+		snackbarHost = snackBarHost,
 		floatingActionButton = floatingActionButton,
 		containerColor = Color.Transparent,
 		content = content
