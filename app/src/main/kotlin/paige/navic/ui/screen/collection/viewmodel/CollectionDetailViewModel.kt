@@ -97,6 +97,13 @@ class CollectionDetailViewModel(
 	fun refreshCollection(fullRefresh: Boolean) = launch {
 		setLoading()
 		val state = withContext(Dispatchers.IO) {
+			// always full refresh playlists
+			var fullRefresh = fullRefresh
+			if (collectionId.startsWith("pl-")
+				|| repository.getCollection(false, collectionId) is DomainPlaylist
+			) {
+				fullRefresh = true
+			}
 			val collection = repository.getCollection(fullRefresh, collectionId)
 			val isCoverAbsent = runCatching {
 				sessionManager.playlistCovers?.isImageAbsent(playlistId = collectionId)
