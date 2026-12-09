@@ -83,8 +83,9 @@ fun ArtistSheet(
 			leadingContent = {
 				CoverArt(
 					coverArtId = artist.coverArtId,
+					isArtist = true,
 					modifier = Modifier.size(50.dp),
-					shape = preferenceManager.coverArtShape.decreasedShape
+					shape = preferenceManager.artistImageShape.decreasedShape
 				)
 			},
 			content = { MarqueeText(artist.name) },

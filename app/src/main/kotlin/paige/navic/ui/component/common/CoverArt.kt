@@ -39,7 +39,8 @@ fun CoverArt(
 	modifier: Modifier = Modifier,
 	coverArtId: String?,
 	coverVersion: String? = null,
-	contentScale: ContentScale = if (coverArtId?.startsWith("ar-") == true) ContentScale.Crop else ContentScale.Fit,
+	isArtist: Boolean = false,
+	contentScale: ContentScale = if (isArtist) ContentScale.Crop else ContentScale.Fit,
 	contentDescription: String? = null,
 	onClick: (() -> Unit)? = null,
 	onLongClick: (() -> Unit)? = null,
@@ -58,10 +59,10 @@ fun CoverArt(
 	val sessionManager = koinInject<SessionManager>()
 	val preferenceManager = koinInject<PreferenceManager>()
 
-	val shape = shape ?: if (!coverArtId.orEmpty().startsWith("ar-")) {
-		preferenceManager.coverArtShape.shape
-	} else {
+	val shape = shape ?: if (isArtist) {
 		preferenceManager.artistImageShape.shape
+	} else {
+		preferenceManager.coverArtShape.shape
 	}
 
 	val model = remember(coverArtId, coverVersion) {

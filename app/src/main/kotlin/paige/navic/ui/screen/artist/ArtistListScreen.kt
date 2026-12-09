@@ -165,6 +165,7 @@ fun ArtistListScreenGridItem(
 		},
 		onLongClick = onLongClick,
 		coverArtId = artist.coverArtId,
+		isArtist = true,
 		title = artist.name,
 		subtitle = pluralStringResource(
 			R.plurals.count_albums,

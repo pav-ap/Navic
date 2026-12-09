@@ -31,6 +31,7 @@ fun ArtistListScreenListItem(
 	ArtListItem(
 		modifier = modifier,
 		coverArtId = artist.coverArtId,
+		isArtist = true,
 		title = { MarqueeText(artist.name) },
 		supportingContent = {
 			MarqueeText(

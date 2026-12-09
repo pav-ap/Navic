@@ -49,6 +49,7 @@ fun TopArtistItem(
 		leadingContent = {
 			CoverArt(
 				coverArtId = artist.coverArtId,
+				isArtist = true,
 				modifier = Modifier.size(56.dp),
 				shape = preferenceManager.artistImageShape.decreasedShape
 			)

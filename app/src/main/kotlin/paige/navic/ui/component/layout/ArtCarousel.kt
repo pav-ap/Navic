@@ -102,6 +102,7 @@ fun <T> ArtCarousel(
 @Composable
 fun ArtCarouselItem(
 	coverArtId: String?,
+	isArtist: Boolean = false,
 	title: String,
 	subtitle: String? = null,
 	playCount: Int? = null,
@@ -131,6 +132,7 @@ fun ArtCarouselItem(
 	) {
 		CoverArt(
 			coverArtId = coverArtId,
+			isArtist = isArtist,
 			contentDescription = contentDescription,
 			interactionSource = interactionSource,
 			modifier = Modifier.fillMaxWidth()

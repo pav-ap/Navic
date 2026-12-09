@@ -100,6 +100,7 @@ fun ArtGridItem(
 	onLongClick: (() -> Unit)? = null,
 	coverArtId: String?,
 	coverVersion: String? = null,
+	isArtist: Boolean = false,
 	title: String,
 	starred: Boolean = false,
 	subtitle: String? = null,
@@ -123,6 +124,7 @@ fun ArtGridItem(
 		CoverArt(
 			coverArtId = coverArtId,
 			coverVersion = coverVersion,
+			isArtist = isArtist,
 			contentDescription = title,
 			modifier = Modifier.fillMaxWidth(),
 			interactionSource = interactionSource

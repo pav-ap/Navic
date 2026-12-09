@@ -108,6 +108,7 @@ private fun TopArtistPage(statsState: StatisticsState) {
 		subtitle = stringResource(R.string.title_top_artists),
 		name = topArtist?.artist?.name ?: "No data",
 		coverArtId = topArtist?.artist?.coverArtId,
+		isArtist = true,
 		playCount = topArtist?.playCount ?: 0,
 		duration = topArtist?.listeningTime ?: Duration.ZERO,
 		totalDuration = statsState.totalDuration,
@@ -151,6 +152,7 @@ private fun StatPageContent(
 	subtitle: String,
 	name: String,
 	coverArtId: String?,
+	isArtist: Boolean = false,
 	playCount: Int,
 	duration: Duration,
 	totalDuration: Duration,
@@ -178,8 +180,13 @@ private fun StatPageContent(
 	) {
 		CoverArt(
 			coverArtId = coverArtId,
+			isArtist = isArtist,
 			modifier = Modifier.size(64.dp),
-			shape = preferenceManager.coverArtShape.decreasedShape
+			shape = (if (isArtist) {
+				preferenceManager.artistImageShape
+			} else {
+				preferenceManager.coverArtShape
+			}).decreasedShape
 		)
 
 		Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

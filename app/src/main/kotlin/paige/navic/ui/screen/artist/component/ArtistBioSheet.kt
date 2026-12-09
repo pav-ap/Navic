@@ -8,6 +8,7 @@ package paige.navic.ui.screen.artist.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,9 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.koinInject
-import paige.navic.R
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.External
 import paige.navic.preferences.PreferenceManager
@@ -82,35 +80,32 @@ fun ArtistBioSheet(
 			modifier = Modifier
 				.fillMaxWidth()
 				.padding(
-					horizontal = 24.dp,
-					vertical = 12.dp
+					PaddingValues(
+						start = 24.dp,
+						end = 24.dp,
+						bottom = 12.dp
+					)
 				),
 			horizontalArrangement = Arrangement.spacedBy(16.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
 			CoverArt(
 				coverArtId = coverArtId,
-				modifier = Modifier.size(64.dp),
-				shape = preferenceManager.artistImageShape.decreasedShape,
-				contentScale = ContentScale.Fit
+				isArtist = true,
+				modifier = Modifier.size(48.dp),
+				shape = preferenceManager.artistImageShape.shape
 			)
 
 			Row(
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				Column(
-					modifier = Modifier
-						.fillMaxWidth()
-						.weight(1f)
+					modifier = Modifier.weight(1f)
 				) {
 					Text(
 						text = artistName,
 						style = MaterialTheme.typography.titleLargeEmphasized,
 						color = MaterialTheme.colorScheme.onSurface
-					)
-					Text(
-						style = MaterialTheme.typography.labelSmall,
-						text = stringResource(R.string.title_artist)
 					)
 				}
 
@@ -142,7 +137,6 @@ fun ArtistBioSheet(
 				style = MaterialTheme.typography.bodyMedium.copy(
 					lineHeight = 22.sp
 				),
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				modifier = Modifier.padding(12.dp)
 			)
 		}

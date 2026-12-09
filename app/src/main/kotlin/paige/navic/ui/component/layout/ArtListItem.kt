@@ -23,7 +23,8 @@ fun ArtListItem(
 	supportingContent: @Composable (() -> Unit)?,
 	onClick: () -> Unit,
 	onLongClick: () -> Unit,
-	coverVersion: String? = null
+	coverVersion: String? = null,
+	isArtist: Boolean = false
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
 
@@ -33,8 +34,13 @@ fun ArtListItem(
 			CoverArt(
 				coverArtId = coverArtId,
 				coverVersion = coverVersion,
+				isArtist = isArtist,
 				modifier = Modifier.size(50.dp),
-				shape = preferenceManager.coverArtShape.decreasedShape
+				shape = (if (isArtist) {
+					preferenceManager.artistImageShape
+				} else {
+					preferenceManager.coverArtShape
+				}).decreasedShape
 			)
 		},
 		content = title,
