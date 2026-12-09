@@ -15,9 +15,10 @@ contribution guidelines as to not waste your time.
 3. PRs, commits and branches must follow
    the [conventional commit](https://www.conventionalcommits.org/en/v1.0.0/) format.
 4. PRs should not be made on the `master` branch. Create a new branch for your contribution.
-5. PRs with UI changes should include screenshots.
-6. Avoid additional dependencies. We want to keep the APK size low and build times fast.
-7. Avoid working on an issue if somebody has already been assigned to it.
+5. PR branches should base off `dev`.
+6. PRs with UI changes should include screenshots.
+7. Avoid additional dependencies. We want to keep the APK size low and build times fast.
+8. Avoid working on an issue if somebody has already been assigned to it.
 
 Exemptions to these rules may be made, as long as you coordinate with us before doing so.
 
