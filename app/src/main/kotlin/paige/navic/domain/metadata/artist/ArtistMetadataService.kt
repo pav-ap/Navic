@@ -21,9 +21,14 @@ import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.isLocal
 import paige.navic.domain.metadata.artist.domain.ArtistMetadataProvider
 import paige.navic.domain.metadata.artist.domain.ArtistMetadataResult
+import paige.navic.domain.metadata.artist.lastfm.LastFmHttpLoader
+import paige.navic.domain.metadata.artist.lastfm.LastFmPageLoader
 import paige.navic.domain.metadata.artist.lastfm.LastFmWebViewLoader
 import paige.navic.domain.model.settings.ArtistMetadataHost
 import paige.navic.preferences.PreferenceManager
+import paige.navic.util.network.CronetSupport
+import paige.navic.util.network.buildKtorClient
+import paige.navic.util.network.createOkHttpClient
 
 class ArtistMetadataService(
 	private val client: HttpClient,
@@ -31,12 +36,28 @@ class ArtistMetadataService(
 	private val storageManager: StorageManager,
 	private val sessionManager: SessionManager,
 	private val coilSingleton: CoilSingleton,
+	private val cronetSupport: CronetSupport,
 	context: Context
 ) : ArtistMetadataProvider {
-	private val lastFmFetcher = LastFmMetadataFetcher(LastFmWebViewLoader(context.applicationContext))
+	private val appContext = context.applicationContext
+	private var cachedLastFmHttpLoader: LastFmPageLoader? = null
+	private val lastFmFetcher = LastFmMetadataFetcher(
+		httpLoader = ::lastFmHttpLoader,
+		webViewLoader = LastFmWebViewLoader(appContext)
+	)
 	private val deezerFetcher = DeezerMetadataFetcher(client)
 	private val appleMusicFetcher = AppleMusicMetadataFetcher(client)
 	private val musicBrainzFetcher = MusicBrainzMetadataFetcher(client)
+
+	private fun lastFmHttpLoader(): LastFmPageLoader? {
+		cachedLastFmHttpLoader?.let { return it }
+		val interceptor = cronetSupport.createInterceptor(appContext) ?: return null
+		return LastFmHttpLoader(
+			buildKtorClient(
+				createOkHttpClient(enableCronet = true, cronetInterceptor = interceptor)
+			)
+		).also { cachedLastFmHttpLoader = it }
+	}
 
 	private companion object {
 		const val TAG = "ArtistMetadataService"

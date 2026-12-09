@@ -13,18 +13,24 @@ import okhttp3.Interceptor
 import org.chromium.net.CronetEngine
 
 class CronetSupportImpl : CronetSupport {
+	private var interceptor: Interceptor? = null
+
 	override fun install(context: Context) {
 		CronetProviderInstaller.installProvider(context)
 	}
 
-	override fun createInterceptor(context: Context): Interceptor? = runCatching {
-		CronetInterceptor
-			.newBuilder(
-				CronetEngine
-					.Builder(context)
-					.enableQuic(true)
-					.build()
-			)
-			.build()
-	}.getOrNull()
+	@Synchronized
+	override fun createInterceptor(context: Context): Interceptor? {
+		interceptor?.let { return it }
+		return runCatching {
+			CronetInterceptor
+				.newBuilder(
+					CronetEngine
+						.Builder(context)
+						.enableQuic(true)
+						.build()
+				)
+				.build()
+		}.getOrNull()?.also { interceptor = it }
+	}
 }

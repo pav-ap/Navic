@@ -22,10 +22,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class LastFmWebViewLoader(
 	private val context: Context
-) {
+) : LastFmPageLoader {
 	private companion object {
 		const val TAG = "LastFmWebViewLoader"
-		const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 		const val POLL_INTERVAL_MS = 400L
 		const val EVALUATE_TIMEOUT_MS = 2_000L
 		const val TIMEOUT_MS = 20_000L
@@ -35,12 +34,12 @@ class LastFmWebViewLoader(
 	}
 
 	@SuppressLint("SetJavaScriptEnabled")
-	suspend fun load(url: String): String? = withContext(Dispatchers.Main) {
+	override suspend fun load(url: String): String? = withContext(Dispatchers.Main) {
 		val webView = try {
 			WebView(context.applicationContext).apply {
 				settings.javaScriptEnabled = true
 				settings.domStorageEnabled = true
-				settings.userAgentString = USER_AGENT
+				settings.userAgentString = LASTFM_USER_AGENT
 				settings.loadsImagesAutomatically = false
 				settings.blockNetworkImage = true
 			}

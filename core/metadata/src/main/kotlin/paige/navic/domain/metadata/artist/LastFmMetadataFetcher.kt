@@ -11,11 +11,12 @@ import paige.navic.core.common.util.TTLLruCache
 import paige.navic.domain.metadata.artist.domain.ArtistMetadataFetcher
 import paige.navic.domain.metadata.artist.domain.ArtistMetadataResult
 import paige.navic.domain.metadata.artist.lastfm.LastFmHtmlParser
-import paige.navic.domain.metadata.artist.lastfm.LastFmWebViewLoader
+import paige.navic.domain.metadata.artist.lastfm.LastFmPageLoader
 import java.net.URLEncoder
 
 class LastFmMetadataFetcher(
-	private val loader: LastFmWebViewLoader
+	private val httpLoader: () -> LastFmPageLoader?,
+	private val webViewLoader: LastFmPageLoader
 ) : ArtistMetadataFetcher {
 	private val cache = TTLLruCache<String, ArtistMetadataResult>(maxSize = 200, defaultTtlMillis = 24 * 60 * 60 * 1000L)
 
@@ -45,18 +46,18 @@ class LastFmMetadataFetcher(
 		val pagePath = if (!musicBrainzId.isNullOrBlank()) "mbid/$musicBrainzId" else encodedName
 		val mainUrl = "$BASE_URL/$pagePath"
 
-		val mainHtml = loader.load(mainUrl) ?: return null
+		val mainHtml = load(mainUrl) ?: return null
 		val page = LastFmHtmlParser.parseArtistPage(mainHtml, mainUrl)
 		val artistUrl = page.artistUrl ?: "$BASE_URL/$encodedName"
 
 		val wikiUrl = "${artistUrl.trimEnd('/')}/+wiki"
-		val bio = loader.load(wikiUrl)
+		val bio = load(wikiUrl)
 			?.let { LastFmHtmlParser.parseWiki(it, wikiUrl) }
 			?: page.bio
 
 		val imageUrl = page.imageUrl ?: run {
 			val galleryUrl = "${artistUrl.trimEnd('/')}/+images"
-			loader.load(galleryUrl)
+			load(galleryUrl)
 				?.let { LastFmHtmlParser.parseGalleryImage(it, galleryUrl) }
 		}
 
@@ -73,6 +74,9 @@ class LastFmMetadataFetcher(
 			similarArtistNames = similarArtists
 		)
 	}
+
+	private suspend fun load(url: String): String? =
+		httpLoader()?.load(url) ?: webViewLoader.load(url)
 
 	private fun encodeArtistName(artistName: String): String {
 		return URLEncoder.encode(artistName, "UTF-8").replace("+", "%20")
