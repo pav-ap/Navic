@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
-import paige.navic.database.entity.QueueSong
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.Note
 import paige.navic.playback.PlayerRepository
@@ -33,7 +32,7 @@ fun NowPlayingArtwork(
 	modifier: Modifier = Modifier,
 	onClick: (() -> Unit)?,
 	isLandscape: Boolean,
-	song: QueueSong
+	coverArtId: String?
 ) {
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
@@ -48,7 +47,7 @@ fun NowPlayingArtwork(
 		contentAlignment = Alignment.Center
 	) {
 		CoverArt(
-			coverArtId = song.coverArtId,
+			coverArtId = coverArtId,
 			modifier = Modifier
 				.aspectRatio(1f)
 				.then(if (isLandscape) Modifier.fillMaxHeight() else Modifier.fillMaxSize())
@@ -56,7 +55,7 @@ fun NowPlayingArtwork(
 			shadowElevation = 8.dp,
 			onClick = onClick
 		)
-		if (song.coverArtId == null) {
+		if (coverArtId == null) {
 			Icon(
 				imageVector = Icons.Filled.Note,
 				contentDescription = null,

@@ -61,7 +61,7 @@ import paige.navic.icons.outlined.Lyrics
 import paige.navic.playback.PlayerRepository
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.BlendBackground
-import paige.navic.ui.screen.nowPlaying.component.controls.NowPlayingArtworkPager
+import paige.navic.ui.screen.nowPlaying.component.controls.NowPlayingArtworkSwitcher
 import paige.navic.ui.screen.nowPlaying.component.rows.NowPlayingControlsRow
 import paige.navic.ui.screen.nowPlaying.sheet.CastSheet
 import paige.navic.ui.screen.nowPlaying.viewmodel.NowPlayingViewModel
@@ -194,7 +194,6 @@ fun NowPlayingScreen() {
 
 					else -> contentPadding
 				}
-				// TODO: figure out why artwork pager unnecessarily resizes when you drag the sheet
 				if (isLandscape) {
 					Row(
 						modifier = Modifier
@@ -203,7 +202,7 @@ fun NowPlayingScreen() {
 						horizontalArrangement = Arrangement.SpaceEvenly,
 						verticalAlignment = Alignment.CenterVertically
 					) {
-						NowPlayingArtworkPager(
+						NowPlayingArtworkSwitcher(
 							modifier = Modifier
 								.weight(1f)
 								.fillMaxHeight(),
@@ -228,7 +227,7 @@ fun NowPlayingScreen() {
 						horizontalAlignment = Alignment.CenterHorizontally,
 						verticalArrangement = Arrangement.Center
 					) {
-						NowPlayingArtworkPager(
+						NowPlayingArtworkSwitcher(
 							modifier = Modifier
 								.weight(1f)
 								.fillMaxWidth(),
