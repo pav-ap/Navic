@@ -101,8 +101,11 @@ class PreferenceManager(
 	var streamingQualityWifi by preference(StreamingQuality.Lossless)
 	var streamingQualityCellular by preference(StreamingQuality.Lossless)
 	var isAdvancedTranscodingActive by preference(false)
-	var customMaxBitrate by preference(0)
-	var customFormat by preference("")
+
+	var customWifiMaxBitrate by preference(0)
+	var customWifiFormat by preference("")
+	var customCellularMaxBitrate by preference(0)
+	var customCellularFormat by preference("")
 
 	var streamCacheMaxMb by preference(5120)
 	var transcodeCacheMaxMb by preference(64)

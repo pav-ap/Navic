@@ -98,8 +98,17 @@ class NavicDataSource(
 			connectivityManager: ConnectivityManager
 		): Pair<Int, String?> {
 			if (preferenceManager.isAdvancedTranscodingActive) {
-				return preferenceManager.customMaxBitrate to
-					preferenceManager.customFormat.trim().takeIf { it.isNotEmpty() }
+				val bitrate = if (connectivityManager.isMetered.value) {
+					preferenceManager.customCellularMaxBitrate
+				} else {
+					preferenceManager.customWifiMaxBitrate
+				}
+				val format = if (connectivityManager.isMetered.value) {
+					preferenceManager.customCellularFormat
+				} else {
+					preferenceManager.customWifiFormat
+				}.trim().takeIf { it.isNotEmpty() }
+				return bitrate to format
 			}
 
 			val quality = if (connectivityManager.isMetered.value) {

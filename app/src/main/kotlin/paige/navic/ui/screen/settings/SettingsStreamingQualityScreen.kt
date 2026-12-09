@@ -154,17 +154,27 @@ fun SettingsStreamingQualityScreen() {
 
 				AnimatedVisibility(visible = preferenceManager.isAdvancedTranscodingActive) {
 					CustomQualityOptions(
-						maxBitrate = preferenceManager.customMaxBitrate,
-						format = preferenceManager.customFormat,
 						formatLabel = stringResource(R.string.option_stream_format),
 						enabled = supportsTranscodeOffset,
 						formatSupportingText = stringResource(R.string.info_transcoding_defaults),
-						onMaxBitrateChanged = {
-							preferenceManager.customMaxBitrate = it
+						wifiMaxBitrate = preferenceManager.customWifiMaxBitrate,
+						onWifiMaxBitrateChanged = {
+							preferenceManager.customWifiMaxBitrate = it
 							streamCacheManager.clear()
 						},
-						onFormatChanged = {
-							preferenceManager.customFormat = it
+						wifiFormat = preferenceManager.customWifiFormat,
+						onWifiFormatChanged = {
+							preferenceManager.customWifiFormat = it
+							streamCacheManager.clear()
+						},
+						cellularMaxBitrate = preferenceManager.customCellularMaxBitrate,
+						onCellularMaxBitrateChanged = {
+							preferenceManager.customCellularMaxBitrate = it
+							streamCacheManager.clear()
+						},
+						cellularFormat = preferenceManager.customCellularFormat,
+						onCellularFormatChanged = {
+							preferenceManager.customCellularFormat = it
 							streamCacheManager.clear()
 						}
 					)

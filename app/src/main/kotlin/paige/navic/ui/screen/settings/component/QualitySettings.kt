@@ -26,8 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.koin.compose.koinInject
 import paige.navic.R
 import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
 import paige.navic.domain.model.settings.StreamingQuality
 import paige.navic.domain.model.settings.description
 import paige.navic.icons.Icons
@@ -100,6 +103,101 @@ fun CustomQualityOptions(
 		OutlinedTextField(
 			value = format,
 			onValueChange = onFormatChanged,
+			label = { Text(formatLabel) },
+			supportingText = formatSupportingText?.let { { Text(it) } },
+			modifier = Modifier.fillMaxWidth(),
+			enabled = enabled,
+			singleLine = true
+		)
+	}
+}
+
+@Composable
+fun CustomQualityOptions(
+	formatLabel: String,
+	enabled: Boolean = true,
+	formatSupportingText: String? = null,
+	wifiMaxBitrate: Int,
+	onWifiMaxBitrateChanged: (Int) -> Unit,
+	wifiFormat: String,
+	onWifiFormatChanged: (String) -> Unit,
+	cellularMaxBitrate: Int,
+	onCellularMaxBitrateChanged: (Int) -> Unit,
+	cellularFormat: String,
+	onCellularFormatChanged: (String) -> Unit
+) {
+	val reachability = koinInject<ReachabilityFlow>()
+	val isReachable by reachability.isReachable.collectAsStateWithLifecycle()
+	val isMetered by reachability.isMetered.collectAsStateWithLifecycle()
+	var wifiBitrateInput by remember {
+		mutableStateOf(if (wifiMaxBitrate > 0) wifiMaxBitrate.toString() else "")
+	}
+	var cellularBitrateInput by remember {
+		mutableStateOf(if (cellularMaxBitrate > 0) cellularMaxBitrate.toString() else "")
+	}
+
+	Column(
+		modifier = Modifier.padding(16.dp),
+		verticalArrangement = Arrangement.spacedBy(8.dp)
+	) {
+		Text(buildString {
+			append(stringResource(R.string.title_wifi))
+			if (isReachable && !isMetered) {
+				append(' ' + stringResource(R.string.info_in_use))
+			}
+		})
+
+		OutlinedTextField(
+			value = wifiBitrateInput,
+			onValueChange = { newValue ->
+				if (newValue.isEmpty() || newValue.all { it.isDigit() }) {
+					wifiBitrateInput = newValue
+					onWifiMaxBitrateChanged(newValue.toIntOrNull() ?: 0)
+				}
+			},
+			label = { Text(stringResource(R.string.option_max_bitrate)) },
+			placeholder = { Text("0") },
+			keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+			modifier = Modifier.fillMaxWidth(),
+			enabled = enabled,
+			singleLine = true
+		)
+
+		OutlinedTextField(
+			value = wifiFormat,
+			onValueChange = onWifiFormatChanged,
+			label = { Text(formatLabel) },
+			modifier = Modifier.fillMaxWidth(),
+			enabled = enabled,
+			singleLine = true
+		)
+
+		Text(buildString {
+			append(stringResource(R.string.title_cellular))
+			if (isReachable && isMetered) {
+				append(' ' + stringResource(R.string.info_in_use))
+			}
+		})
+
+		OutlinedTextField(
+			value = cellularBitrateInput,
+			onValueChange = { newValue ->
+				if (newValue.isEmpty() || newValue.all { it.isDigit() }) {
+					cellularBitrateInput = newValue
+					onCellularMaxBitrateChanged(newValue.toIntOrNull() ?: 0)
+				}
+			},
+			label = { Text(stringResource(R.string.option_max_bitrate)) },
+			placeholder = { Text("0") },
+			keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+			modifier = Modifier.fillMaxWidth(),
+			enabled = enabled,
+			singleLine = true
+		)
+
+		OutlinedTextField(
+			value = cellularFormat,
+			onValueChange = onCellularFormatChanged,
 			label = { Text(formatLabel) },
 			supportingText = formatSupportingText?.let { { Text(it) } },
 			modifier = Modifier.fillMaxWidth(),
