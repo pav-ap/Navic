@@ -388,7 +388,7 @@ fun App(
 						topBar = {
 							SyncProgressBar(
 								modifier = Modifier.systemBarsPadding(),
-								visible = syncState.isSyncing,
+								visible = syncState.isSyncing && Screen.Settings.Root !in backStack,
 								progress = if (syncState.isSyncing) {
 									syncState.progress.takeIf { it > 0f }
 								} else {
