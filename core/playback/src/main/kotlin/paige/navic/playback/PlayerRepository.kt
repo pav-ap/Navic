@@ -468,6 +468,7 @@ class PlayerRepository(
 					albumDao = albumDao,
 					songRepository = songRepository,
 					queueRepository = queueRepository,
+					castController = castController,
 					requestAutoFill = ::checkAndAutoFillQueue,
 					isRestoring = { isRestoring },
 					isQueueLoading = { isQueueLoading }
@@ -689,6 +690,15 @@ class PlayerRepository(
 	private fun MediaController.nextInsertIndex(): Int {
 		val current = currentMediaItemIndex
 		if (current == C.INDEX_UNSET) return 0
+		// the cast timeline is unshuffled, so its successor comes from the order
+		// the cast player published
+		if (castController.isCasting && shuffleModeEnabled) {
+			val order = castController.castShuffleOrder.value
+			val position = order.indexOf(current)
+			if (order.size == mediaItemCount && position >= 0) {
+				return order.getOrNull(position + 1) ?: mediaItemCount
+			}
+		}
 		val next = currentTimeline.getNextWindowIndex(
 			current,
 			Player.REPEAT_MODE_OFF,

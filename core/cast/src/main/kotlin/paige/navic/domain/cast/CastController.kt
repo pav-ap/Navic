@@ -64,6 +64,8 @@ class CastController(
 		.flatMapLatest { it?.playbackState ?: flowOf(CastPlaybackState()) }
 		.stateIn(scope, SharingStarted.Eagerly, CastPlaybackState())
 
+	val castShuffleOrder = MutableStateFlow<List<Int>>(emptyList())
+
 	val isCasting: Boolean
 		get() = activeManager.value?.connectionState?.value is CastConnectionState.Connected
 

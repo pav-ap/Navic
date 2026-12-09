@@ -20,6 +20,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.source.ShuffleOrder
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,7 @@ import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import paige.navic.playback.exoplayer.impl.BetterShuffleOrder
 import kotlin.math.roundToInt
 
 private const val MAX_VOLUME = 100
@@ -50,8 +52,7 @@ class CastPlayer(
 	private var repeatMode = REPEAT_MODE_OFF
 	private var shuffleModeEnabled = false
 
-	// baseplayer's timeline has no shuffle order support
-	private var shuffleOrder: List<Int> = emptyList()
+	private var shuffleOrder: ShuffleOrder = BetterShuffleOrder(0, -1)
 
 	// the item handed to the renderer for its own next button
 	private var preloadedIndex: Int? = null
@@ -144,28 +145,47 @@ class CastPlayer(
 		castCurrentItem()
 	}
 
-	private fun rebuildShuffleOrder() {
-		shuffleOrder = playlist.indices.shuffled()
+	// exoplayer-derived order, so a playlist change has to be mirrored exactly like
+	// the local player mirrors it, otherwise shuffle order and playback disagree
+	private fun updateShuffleOrder(order: ShuffleOrder) {
+		shuffleOrder = order
+		val list = ArrayList<Int>(playlist.size)
+		var index = order.firstIndex
+		while (index != C.INDEX_UNSET && list.size < playlist.size) {
+			list.add(index)
+			index = order.getNextIndex(index)
+		}
+		castController.castShuffleOrder.value =
+			list.takeIf { it.size == playlist.size }.orEmpty()
+	}
+
+	// called from the session when the app computed an order (sheet reorder)
+	fun adoptShuffleOrder(order: IntArray) {
+		if (order.size != playlist.size) return
+		updateShuffleOrder(BetterShuffleOrder(order))
+		scope.launch { preloadNextItem() }
 	}
 
 	private fun shuffledNext(): Int? {
-		if (shuffleOrder.size != playlist.size) rebuildShuffleOrder()
-		val position = shuffleOrder.indexOf(currentItemIndex)
+		if (currentItemIndex !in 0 until shuffleOrder.length) return null
+		val next = shuffleOrder.getNextIndex(currentItemIndex)
 		return when {
-			position < 0 -> null
-			position + 1 <= shuffleOrder.lastIndex -> shuffleOrder[position + 1]
-			repeatMode == REPEAT_MODE_ALL -> shuffleOrder.firstOrNull()
+			next != C.INDEX_UNSET -> next
+			repeatMode == REPEAT_MODE_ALL -> shuffleOrder.firstIndex
+				.takeIf { it != C.INDEX_UNSET }
+
 			else -> null
 		}
 	}
 
 	private fun shuffledPrevious(): Int? {
-		if (shuffleOrder.size != playlist.size) rebuildShuffleOrder()
-		val position = shuffleOrder.indexOf(currentItemIndex)
+		if (currentItemIndex !in 0 until shuffleOrder.length) return null
+		val previous = shuffleOrder.getPreviousIndex(currentItemIndex)
 		return when {
-			position < 0 -> null
-			position > 0 -> shuffleOrder[position - 1]
-			repeatMode == REPEAT_MODE_ALL -> shuffleOrder.lastOrNull()
+			previous != C.INDEX_UNSET -> previous
+			repeatMode == REPEAT_MODE_ALL -> shuffleOrder.lastIndex
+				.takeIf { it != C.INDEX_UNSET }
+
 			else -> null
 		}
 	}
@@ -381,7 +401,6 @@ class CastPlayer(
 
 	override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
 		this.shuffleModeEnabled = shuffleModeEnabled
-		if (shuffleModeEnabled) rebuildShuffleOrder()
 		scope.launch { preloadNextItem() }
 		return Futures.immediateVoidFuture()
 	}
@@ -394,7 +413,7 @@ class CastPlayer(
 		playlist.clear()
 		playlist.addAll(mediaItems)
 		currentItemIndex = if (mediaItems.isNotEmpty()) startIndex.coerceIn(0, mediaItems.size - 1) else 0
-		if (shuffleModeEnabled) rebuildShuffleOrder()
+		updateShuffleOrder(shuffleOrder.cloneAndSet(playlist.size, currentItemIndex))
 		if (mediaItems.isNotEmpty()) {
 			castCurrentItem(startPositionMs)
 		} else {
@@ -413,7 +432,7 @@ class CastPlayer(
 		// items inserted before the current one shift it right, otherwise the
 		// cast player would report a different item than the local player
 		if (insertIndex <= currentItemIndex) currentItemIndex += mediaItems.size
-		if (shuffleModeEnabled) rebuildShuffleOrder()
+		updateShuffleOrder(shuffleOrder.cloneAndInsert(insertIndex, mediaItems.size))
 		scope.launch { preloadNextItem() }
 		return Futures.immediateVoidFuture()
 	}
@@ -430,7 +449,7 @@ class CastPlayer(
 			currentItemIndex >= from -> from
 			else -> currentItemIndex
 		}.coerceIn(0, (playlist.size - 1).coerceAtLeast(0))
-		if (shuffleModeEnabled) rebuildShuffleOrder()
+		updateShuffleOrder(shuffleOrder.cloneAndRemove(from, to))
 		scope.launch { preloadNextItem() }
 		return Futures.immediateVoidFuture()
 	}
@@ -458,7 +477,7 @@ class CastPlayer(
 			current >= newFrom -> current + count
 			else -> current
 		}.coerceIn(0, (playlist.size - 1).coerceAtLeast(0))
-		if (shuffleModeEnabled) rebuildShuffleOrder()
+		updateShuffleOrder(shuffleOrder.cloneAndMove(from, to, newFrom))
 		scope.launch { preloadNextItem() }
 		return Futures.immediateVoidFuture()
 	}

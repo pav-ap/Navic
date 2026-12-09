@@ -6,8 +6,8 @@
 
 package paige.navic.playback.exoplayer.impl.library
 
-import android.os.Bundle
 import android.content.Context
+import android.os.Bundle
 import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -141,8 +141,10 @@ internal class MediaSessionCallback(
 				} else if (order.size == instance.mediaItemCount) {
 					when (val player = instance) {
 						is ExoPlayer -> player.shuffleOrder = BetterShuffleOrder(order)
-						is RoutingPlayer -> player.localPlayer.shuffleOrder =
-							BetterShuffleOrder(order)
+						is RoutingPlayer -> {
+							player.localPlayer.shuffleOrder = BetterShuffleOrder(order)
+							player.castPlayer.adoptShuffleOrder(order)
+						}
 					}
 				}
 			}

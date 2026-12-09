@@ -41,6 +41,7 @@ import paige.navic.database.entity.QueueSong
 import paige.navic.database.entity.toDomainSong
 import paige.navic.database.entity.toQueueSong
 import paige.navic.database.mapper.toDomainModel
+import paige.navic.domain.cast.CastController
 import paige.navic.domain.manager.playback.AudioGainManager
 import paige.navic.domain.manager.session.DownloadState
 import paige.navic.domain.manager.session.SessionManager
@@ -83,6 +84,7 @@ class ExoControllerHandler(
 	private val albumDao: AlbumDao,
 	private val songRepository: SongRepository,
 	private val queueRepository: QueueRepository,
+	private val castController: CastController,
 	private val requestAutoFill: () -> Unit,
 	private val isRestoring: () -> Boolean,
 	private val isQueueLoading: () -> Boolean
@@ -402,6 +404,13 @@ class ExoControllerHandler(
 	}
 
 	private fun playerShuffleOrder(): List<Int> {
+		// simplebaseplayer can't express a shuffle order in its timeline, so while
+		// casting the order comes from the cast player instead
+		if (castController.isCasting) {
+			castController.castShuffleOrder.value
+				.takeIf { it.size == controller.mediaItemCount }
+				?.let { return it }
+		}
 		val timeline = controller.currentTimeline
 		if (timeline.isEmpty) return emptyList()
 		val order = ArrayList<Int>(timeline.windowCount)
