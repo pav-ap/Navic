@@ -58,7 +58,6 @@ import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
 import paige.navic.core.common.util.toFileSize
 import paige.navic.core.navigation.LocalNavStack
-import paige.navic.ui.theme.CoverArtColorCache
 import paige.navic.core.navigation.Screen
 import paige.navic.core.ui.component.SegmentedListButton
 import paige.navic.core.ui.component.SegmentedListButtonDefaults
@@ -71,6 +70,7 @@ import paige.navic.designsystem.theme.LocalSizeClass
 import paige.navic.domain.manager.runtime.StorageManager
 import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.SyncManager
 import paige.navic.domain.manager.session.isLocal
 import paige.navic.domain.manager.session.supportsDownloads
 import paige.navic.domain.model.settings.CoverArtQuality
@@ -94,6 +94,7 @@ import paige.navic.ui.screen.settings.component.SettingsToggleItem
 import paige.navic.ui.screen.settings.dialog.ArtistMetadataProvidersSheet
 import paige.navic.ui.screen.settings.dialog.ConfirmDownloadDeletionSheet
 import paige.navic.ui.screen.settings.viewmodel.SettingsDataStorageViewModel
+import paige.navic.ui.theme.CoverArtColorCache
 import paige.navic.ui.util.label
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -121,6 +122,7 @@ fun SettingsDataStorageScreen() {
 	val scope = rememberCoroutineScope()
 	val imageLoader = koinInject<ImageLoader>()
 
+	val syncManager = koinInject<SyncManager>()
 	val syncState by viewModel.syncState.collectAsStateWithLifecycle()
 	val pendingActionCount by viewModel.pendingActionCount.collectAsStateWithLifecycle()
 	val downloadCount by viewModel.downloadCount.collectAsStateWithLifecycle(0)
@@ -366,6 +368,18 @@ fun SettingsDataStorageScreen() {
 					SegmentedListItem(
 						content = { Text(stringResource(R.string.option_last_sync)) },
 						supportingContent = { Text(timeSinceLastSync()) },
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
+					)
+
+					SettingsChoiceItem(
+						choices = (15L..120L step 15L).toImmutableList(),
+						content = { Text(stringResource(R.string.option_sync_interval)) },
+						label = { "$it minutes" },
+						selectedChoice = preferenceManager.syncIntervalMins,
+						onChoiceSelected = {
+							preferenceManager.syncIntervalMins = it
+							syncManager.reschedulePeriodicWork()
+						},
 						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
 					)
 

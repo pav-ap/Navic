@@ -228,6 +228,7 @@ val managerModule = module {
 			albumDao = get(),
 			pendingScrobbleDao = get(),
 			sessionManager = get(),
+			preferenceManager = get(),
 			accountSettings = get()
 		)
 	}
@@ -273,8 +274,12 @@ val managerModule = module {
 				actionLabelRes = R.string.action_undo,
 				onAction = { onUndo() }
 			)
-			override fun instantMixFailed() = snackBarManager.notify(R.string.notice_instant_mix_failed)
-			override fun instantMixEmpty() = snackBarManager.notify(R.string.notice_instant_mix_empty)
+
+			override fun instantMixFailed() =
+				snackBarManager.notify(R.string.notice_instant_mix_failed)
+
+			override fun instantMixEmpty() =
+				snackBarManager.notify(R.string.notice_instant_mix_empty)
 		}
 	}
 	single {

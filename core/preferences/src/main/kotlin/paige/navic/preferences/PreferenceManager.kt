@@ -120,6 +120,7 @@ class PreferenceManager(
 		null,
 		DownloadDeletionType.entries.toSet()
 	)
+	var syncIntervalMins by preference(15L)
 
 	fun isConfirmDeleteEnabled(type: DownloadDeletionType): Boolean {
 		return confirmDeleteTypes.contains(type)

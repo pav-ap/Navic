@@ -45,6 +45,7 @@ import paige.navic.domain.work.SyncActionWorker
 import paige.navic.domain.work.WorkKeys
 import paige.navic.domain.work.WorkNames
 import paige.navic.preferences.AccountSettings
+import paige.navic.preferences.PreferenceManager
 import java.util.concurrent.TimeUnit
 import kotlin.time.Instant
 
@@ -98,6 +99,7 @@ class SyncManager(
 	private val albumDao: AlbumDao,
 	private val pendingScrobbleDao: PendingScrobbleDao,
 	private val sessionManager: SessionManager,
+	private val preferenceManager: PreferenceManager,
 	private val accountSettings: AccountSettings,
 ) : SyncActionQueue {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -204,7 +206,7 @@ class SyncManager(
 	fun startPeriodicSync(syncImmediately: Boolean = true) {
 		if (sessionManager.sessionState.value !is SessionState.Authenticated) return
 
-		schedulePeriodicWork()
+		reschedulePeriodicWork()
 		schedulePeriodicMetadataFetch()
 
 		if (!syncImmediately) return
@@ -230,11 +232,14 @@ class SyncManager(
 		}
 	}
 
-	private fun schedulePeriodicWork() {
-		Logger.i("SyncManager", "Scheduling periodic sync.")
+	fun reschedulePeriodicWork() {
+		Logger.i("SyncManager", "Rescheduling periodic sync")
 
 		val request =
-			PeriodicWorkRequestBuilder<LibrarySyncWorker>(15, TimeUnit.MINUTES)
+			PeriodicWorkRequestBuilder<LibrarySyncWorker>(
+				preferenceManager.syncIntervalMins,
+				TimeUnit.MINUTES
+			)
 				.setConstraints(networkConstraints())
 				.setInputData(
 					workDataOf(
@@ -287,7 +292,7 @@ class SyncManager(
 	fun triggerManualSync() {
 		if (sessionManager.sessionState.value !is SessionState.Authenticated) return
 
-		schedulePeriodicWork()
+		reschedulePeriodicWork()
 		accountSettings.lastFullSyncTime = 0
 		enqueueManualSync(force = true)
 	}
