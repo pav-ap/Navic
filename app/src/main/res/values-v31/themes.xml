@@ -1,14 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-  ~ Navic - https://codeberg.org/paige/Navic
-  ~ Copyright (c) 2026 paige & contributors
-  ~ SPDX-License-Identifier: GPL-3.0-only
-  -->
-
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-	<style name="Theme.Navic" parent="Theme.Material3.DayNight">
+	<style name="Theme.Navic" parent="android:Theme.Material.Light.NoActionBar">
 		<item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
+		<item name="android:windowSplashScreenBackground">@color/splash_background</item>
 		<item name="android:windowActionBar">false</item>
 		<item name="android:windowNoTitle">true</item>
+		<item name="android:windowBackground">@color/splash_background</item>
 	</style>
 </resources>
