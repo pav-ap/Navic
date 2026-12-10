@@ -1,1 +1,1 @@
-Subsonic/Jellyfin music streaming app for Android
+Free and open source Android music player
