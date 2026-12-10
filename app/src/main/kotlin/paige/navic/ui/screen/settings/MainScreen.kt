@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -32,8 +32,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.koinInject
 import paige.navic.R
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.designsystem.theme.defaultFont
-import paige.navic.di.LocalNavStack
+import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.isLocal
+import paige.navic.domain.model.settings.ThemeStyle
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.BottomNavigation
 import paige.navic.icons.filled.Info
@@ -45,15 +52,14 @@ import paige.navic.icons.outlined.Code
 import paige.navic.icons.outlined.DataTable
 import paige.navic.icons.outlined.Note
 import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 
 @Composable
 fun SettingsScreen() {
+	val sessionManager = koinInject<SessionManager>()
+	val isLocal = sessionManager.isLocal()
+	val pageCount = if (isLocal) 6 else 7
 	Scaffold(
 		topBar = { NestedTopBar({ Text(stringResource(R.string.title_settings)) }) }
 	) { innerPadding ->
@@ -71,7 +77,7 @@ fun SettingsScreen() {
 					iconSize = 24.dp,
 					title = R.string.title_appearance,
 					subtitle = R.string.subtitle_appearance,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 7)
+					shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = pageCount)
 				)
 				PageRow(
 					destination = Screen.Settings.NowPlaying,
@@ -79,7 +85,7 @@ fun SettingsScreen() {
 					iconSize = 24.dp,
 					title = R.string.title_now_playing,
 					subtitle = R.string.subtitle_now_playing,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 7)
+					shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = pageCount)
 				)
 				PageRow(
 					destination = Screen.Settings.BottomAppBar,
@@ -87,7 +93,7 @@ fun SettingsScreen() {
 					iconSize = 24.dp,
 					title = R.string.title_bottom_app_bar,
 					subtitle = R.string.subtitle_bottom_app_bar,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 7)
+					shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = pageCount)
 				)
 				PageRow(
 					destination = Screen.Settings.Playback,
@@ -95,7 +101,7 @@ fun SettingsScreen() {
 					iconSize = 24.dp,
 					title = R.string.title_playback,
 					subtitle = R.string.subtitle_playback,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = 7)
+					shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = pageCount)
 				)
 				PageRow(
 					destination = Screen.Settings.DataStorage,
@@ -103,23 +109,31 @@ fun SettingsScreen() {
 					iconSize = 24.dp,
 					title = R.string.title_data_storage,
 					subtitle = R.string.subtitle_data_storage,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 4, count = 7)
+					shapes = SegmentedListItemDefaults.segmentedShapes(index = 4, count = pageCount)
 				)
-				PageRow(
-					destination = Screen.Settings.ConnectionOptions,
-					icon = Icons.Outlined.AccountCircle,
-					iconSize = 24.dp,
-					title = R.string.option_connection_options,
-					subtitle = R.string.subtitle_connection_options,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 5, count = 7)
-				)
+				if (!isLocal) {
+					PageRow(
+						destination = Screen.Settings.ConnectionOptions,
+						icon = Icons.Outlined.AccountCircle,
+						iconSize = 24.dp,
+						title = R.string.option_connection_options,
+						subtitle = R.string.subtitle_connection_options,
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = 5,
+							count = pageCount
+						)
+					)
+				}
 				PageRow(
 					destination = Screen.Settings.Developer,
 					icon = Icons.Outlined.Code,
 					iconSize = 24.dp,
 					title = R.string.title_developer,
 					subtitle = R.string.subtitle_developer,
-					shapes = SegmentedListItemDefaults.segmentedShapes(index = 6, count = 7)
+					shapes = SegmentedListItemDefaults.segmentedShapes(
+						index = if (isLocal) 5 else 6,
+						count = pageCount
+					)
 				)
 			}
 			SettingsGroup {
@@ -159,13 +173,15 @@ private fun PageRow(
 				}
 			}
 		},
-		contentPadding = PaddingValues(if (preferenceManager.theme.isMaterialLike()) 16.dp else 12.dp)
+		contentPadding = PaddingValues(
+			if (preferenceManager.themeStyle == ThemeStyle.Material) 16.dp else 12.dp
+		)
 	) {
 		Row(
 			horizontalArrangement = Arrangement.spacedBy(12.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
-			if (preferenceManager.theme.isMaterialLike()) {
+			if (preferenceManager.themeStyle == ThemeStyle.Material) {
 				Column(
 					modifier = Modifier
 						.size(40.dp)
@@ -211,7 +227,7 @@ private fun PageRow(
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
-			if (!preferenceManager.theme.isMaterialLike()) {
+			if (preferenceManager.themeStyle != ThemeStyle.Material) {
 				Icon(
 					Icons.Outlined.ChevronForward,
 					null,

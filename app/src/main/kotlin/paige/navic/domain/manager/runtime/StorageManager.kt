@@ -1,43 +1,68 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.manager.runtime
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
-import android.os.storage.StorageManager
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.jvm.javaio.copyTo
+import android.system.ErrnoException
+import android.system.Os
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import paige.navic.core.common.util.xxHash32
+import paige.navic.domain.manager.session.account.AccountStore
 import paige.navic.domain.model.settings.DownloadStorage
 import paige.navic.preferences.PreferenceManager
-import paige.navic.util.xxHash32
 import java.io.File
-import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.RandomAccessFile
 import java.util.UUID
+import android.os.storage.StorageManager as AndroidStorageManager
 
 class StorageManager(
 	private val context: Context,
-	private val preferenceManager: PreferenceManager
+	private val preferenceManager: PreferenceManager,
+	private val accountStore: AccountStore
 ) {
+	private companion object {
+		const val ANONYMOUS_ACCOUNT = "anonymous"
+		val COVER_ART_SIZES = intArrayOf(4096, 1024, 512)
+	}
+
 	private data class HashResult(
 		val parentDirectory: Pair<String, String>,
 		val fileName: String
 	)
 
 	private val dispatcher = Dispatchers.IO
+	private val androidStorageManager by lazy {
+		context.getSystemService(AndroidStorageManager::class.java)
+	}
 
-	private fun internalDownloadDir(): File = File(context.filesDir, "downloads")
+	private fun internalDownloadBase(): File = File(context.filesDir, "downloads")
 
-	private fun coverArtDir(): File = File(context.filesDir, "covers")
+	private fun coverArtBase(): File = File(context.filesDir, "covers")
 
-	private fun coverArtPath(coverArtId: String): File {
-		val hash = coverArtId.xxHash32() + ("$coverArtId|cover").xxHash32() // Yeh
+	private val usesLegacyDirs: Boolean
+		get() = accountStore.activeAccountId == null
+
+	private fun accountName(): String =
+		accountStore.activeAccountId ?: ANONYMOUS_ACCOUNT
+
+	private fun accountDir(base: File): File =
+		if (usesLegacyDirs) base else File(base, accountName())
+
+	private fun internalDownloadDir(): File = accountDir(internalDownloadBase())
+
+	private fun coverArtDir(): File = accountDir(coverArtBase())
+
+	private fun coverArtPath(coverArtId: String, size: Int): File {
+		val hash = coverArtId.xxHash32() + ("$coverArtId|cover|$size").xxHash32()
 		return File(
 			File(
 				coverArtDir(), hash.take(2)
@@ -45,34 +70,46 @@ class StorageManager(
 		)
 	}
 
-	fun getCoverArtFile(coverArtId: String): File? =
-		coverArtPath(coverArtId).takeIf { it.isFile && it.length() > 0 }
+	fun getCoverArtFile(coverArtId: String, size: Int): File? =
+		coverArtPath(coverArtId, size).takeIf { it.isFile && it.length() > 0 }
 
-	fun saveCoverArt(coverArtId: String, bytes: ByteArray): Boolean {
+	fun getCoverArtFile(coverArtId: String): File? {
+		for (size in COVER_ART_SIZES) {
+			getCoverArtFile(coverArtId, size)?.let { return it }
+		}
+		return null
+	}
+
+	fun musikrCoverDir(): File = File(coverArtDir(), "musikr")
+
+	fun saveCoverArt(coverArtId: String, bytes: ByteArray, size: Int): Boolean {
 		if (bytes.isEmpty()) return false
 
-		val file = coverArtPath(coverArtId)
+		val file = coverArtPath(coverArtId, size)
 		val directory = file.parentFile ?: return false
 		directory.mkdirs()
 
 		return try {
 			val temp = File.createTempFile(file.name, ".part", directory)
 			temp.writeBytes(bytes)
-			if (file.exists()) file.delete()
-			val renamed = temp.renameTo(file)
-			if (!renamed) temp.delete()
-			renamed
+			try {
+				Os.rename(temp.absolutePath, file.absolutePath)
+				true
+			} catch (_: ErrnoException) {
+				temp.delete()
+				false
+			}
 		} catch (_: Exception) {
 			false
 		}
 	}
 
 	fun deleteCoverArt(coverArtId: String) {
-		coverArtPath(coverArtId).delete()
+		COVER_ART_SIZES.forEach { size -> coverArtPath(coverArtId, size).delete() }
 	}
 
 	fun clearCoverArts() {
-		coverArtDir().deleteRecursively()
+		clearAccountEntries(coverArtBase())
 	}
 
 	private fun externalDownloadDirs(): List<File> =
@@ -81,7 +118,7 @@ class StorageManager(
 			.filter { dir ->
 				runCatching {
 					val volume = context
-						.getSystemService(StorageManager::class.java)
+						.getSystemService(AndroidStorageManager::class.java)
 						?.getStorageVolume(dir)
 
 					volume?.isRemovable == true &&
@@ -96,7 +133,7 @@ class StorageManager(
 
 	fun getDownloadDirFor(storage: DownloadStorage): File? = when (storage) {
 		DownloadStorage.Internal -> internalDownloadDir().apply { mkdirs() }
-		DownloadStorage.External -> externalDownloadDir()?.apply { mkdirs() }
+		DownloadStorage.External -> externalDownloadDir()?.let(::accountDir)?.apply { mkdirs() }
 	}
 
 	fun currentDownloadDir(): File =
@@ -104,7 +141,7 @@ class StorageManager(
 			?: internalDownloadDir().apply { mkdirs() }
 
 	fun allDownloadDirs(): List<File> =
-		(listOf(internalDownloadDir()) + externalDownloadDirs())
+		(listOf(internalDownloadBase()) + externalDownloadDirs())
 			.distinctBy { it.absolutePath }
 
 	private fun generatePathHash(albumId: String, songId: String): HashResult {
@@ -220,19 +257,79 @@ class StorageManager(
 		}
 	}
 
-	suspend fun saveFile(path: String, channel: ByteReadChannel) {
+	suspend fun saveFile(
+		path: String,
+		input: InputStream,
+		expectedSize: Long? = null,
+		onProgress: suspend (bytesWritten: Long) -> Unit = {}
+	) {
+		preallocateFile(path, expectedSize)
+		writeRange(path, 0, input, onProgress)
+	}
+
+	suspend fun preallocateFile(path: String, size: Long?) {
 		withContext(dispatcher) {
-			FileOutputStream(path).use { outputStream ->
-				channel.copyTo(outputStream)
+			RandomAccessFile(path, "rw").use { file ->
+				file.setLength(size ?: 0L)
+
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+					size != null && size > 0 &&
+					androidStorageManager?.isAllocationSupported(file.fd) == true
+				) {
+					androidStorageManager?.allocateBytes(file.fd, size)
+				}
 			}
 		}
 	}
 
-	fun clearDownloads() {
-		allDownloadDirs().forEach { dir ->
-			if (dir.exists()) {
-				dir.listFiles()?.forEach { it.deleteRecursively() }
+	suspend fun writeRange(
+		path: String,
+		offset: Long,
+		input: InputStream,
+		onProgress: suspend (bytesWritten: Long) -> Unit = {}
+	): Long = withContext(dispatcher) {
+		RandomAccessFile(path, "rw").use { file ->
+			file.seek(offset)
+
+			val buffer = ByteArray(64 * 1024)
+			var written = 0L
+
+			while (true) {
+				val read = input.read(buffer)
+				if (read == -1) break
+
+				file.write(buffer, 0, read)
+				written += read
+				onProgress(written)
 			}
+
+			written
+		}
+	}
+
+	fun clearDownloads() {
+		allDownloadDirs().forEach(::clearAccountEntries)
+	}
+
+	fun deleteAccountData(accountId: String) {
+		allDownloadDirs().forEach { deleteAccountEntries(it, accountId, false) }
+		deleteAccountEntries(coverArtBase(), accountId, false)
+	}
+
+	private fun clearAccountEntries(base: File) {
+		deleteAccountEntries(base, accountName(), usesLegacyDirs)
+		if (usesLegacyDirs) File(base, "musikr").deleteRecursively()
+	}
+
+	private fun deleteAccountEntries(base: File, accountId: String, legacy: Boolean) {
+		if (!legacy) {
+			File(base, accountId).deleteRecursively()
+			return
+		}
+
+		base.listFiles()?.forEach { entry ->
+			if (entry.isDirectory && entry.name.length != 2) return@forEach
+			entry.deleteRecursively()
 		}
 	}
 

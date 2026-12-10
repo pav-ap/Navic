@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -34,12 +33,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import org.koin.compose.koinInject
 import paige.navic.R
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
 import paige.navic.designsystem.theme.defaultFont
+import paige.navic.domain.manager.session.account.AccountStore
 import paige.navic.domain.model.DomainFilter
 import paige.navic.domain.model.settings.ListViewMode
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
+import paige.navic.domain.server.ServerType
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Download
 import paige.navic.icons.outlined.Grid
@@ -63,6 +65,9 @@ fun <T> SortSheet(
 	onToggleFilter: ((DomainFilter) -> Unit)? = null,
 	onDismissRequest: () -> Unit
 ) {
+	val accountStore = koinInject<AccountStore>()
+	val serverType = accountStore.activeAccount?.serverType
+
 	ModalBottomSheet(
 		onDismissRequest = onDismissRequest,
 		sheetState = rememberBottomSheetState(
@@ -124,31 +129,33 @@ fun <T> SortSheet(
 						.padding(top = 8.dp),
 					horizontalArrangement = Arrangement.spacedBy(8.dp)
 				) {
-					DomainFilter.entries.forEach { filter ->
-						FilterChip(
-							selected = selectedFilters.contains(filter),
-							onClick = { onToggleFilter(filter) },
-							label = {
-								Text(
-									stringResource(
-										when (filter) {
-											DomainFilter.Starred -> R.string.option_sort_starred
-											DomainFilter.Downloaded -> R.string.option_sort_downloaded
-										}
+					DomainFilter.entries
+						.filterNot { it == DomainFilter.Downloaded && serverType == ServerType.LOCAL }
+						.forEach { filter ->
+							FilterChip(
+								selected = selectedFilters.contains(filter),
+								onClick = { onToggleFilter(filter) },
+								label = {
+									Text(
+										stringResource(
+											when (filter) {
+												DomainFilter.Starred -> R.string.option_sort_starred
+												DomainFilter.Downloaded -> R.string.option_sort_downloaded
+											}
+										)
 									)
-								)
-							},
-							leadingIcon = {
-								Icon(
-									imageVector = when (filter) {
-										DomainFilter.Starred -> Icons.Outlined.Star
-										DomainFilter.Downloaded -> Icons.Outlined.Download
-									},
-									contentDescription = null
-								)
-							}
-						)
-					}
+								},
+								leadingIcon = {
+									Icon(
+										imageVector = when (filter) {
+											DomainFilter.Starred -> Icons.Outlined.Star
+											DomainFilter.Downloaded -> Icons.Outlined.Download
+										},
+										contentDescription = null
+									)
+								}
+							)
+						}
 				}
 			}
 

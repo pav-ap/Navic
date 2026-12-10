@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,12 +20,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,13 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import paige.navic.R
+import paige.navic.core.ui.component.OptionCard
 import paige.navic.domain.manager.playback.SleepTimerManager
 import paige.navic.domain.manager.playback.SleepTimerMode
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Bedtime
 import paige.navic.icons.outlined.Queue
 import paige.navic.icons.outlined.QueuePlayNext
-import paige.navic.ui.component.common.OptionCard
 import paige.navic.ui.util.label
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -86,20 +81,10 @@ fun SleepTimerSheet(
 		)
 	}
 
-	ModalBottomSheet(
+	ActionSheet(
 		onDismissRequest = { onDismissRequest(false) },
-		sheetState = rememberBottomSheetState(
-			initialValue = SheetValue.Hidden,
-			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-		),
-		contentWindowInsets = {
-			BottomSheetDefaults.modalWindowInsets.add(
-				WindowInsets(
-					left = 8.dp,
-					right = 8.dp
-				)
-			)
-		}
+		dragHandle = { BottomSheetDefaults.DragHandle() },
+		topSpacer = false
 	) {
 		Column(
 			modifier = Modifier

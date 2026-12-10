@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -20,24 +20,22 @@ import coil3.request.ImageResult
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.size.Dimension
-import paige.navic.preferences.PreferenceManager
-import paige.navic.domain.manager.runtime.StorageManager
-import paige.navic.util.network.NavicDnsResolver
-import paige.navic.util.network.createHttpClientWithPreferences
+import okhttp3.OkHttpClient
+import paige.navic.domain.media.CoverArtCache
+import paige.navic.util.network.buildKtorClient
 import kotlin.math.abs
 
 class CoilSingleton(
 	private val context: Context,
-	preferenceManager: PreferenceManager,
-	dnsResolver: NavicDnsResolver,
-	private val storageManager: StorageManager
+	private val coverArtCache: CoverArtCache,
+	okHttpClient: OkHttpClient
 ) {
 	private var sharedDiskCache: DiskCache? = null
 	private var sharedMemoryCache: MemoryCache? = null
 
 	@OptIn(ExperimentalCoilApi::class)
 	private val networkFetcher = KtorNetworkFetcherFactory(
-		createHttpClientWithPreferences(preferenceManager, dnsResolver)
+		httpClient = buildKtorClient(okHttpClient)
 	)
 
 	// https://slack-chats.kotlinlang.org/t/8294624/hi-i-m-using-coil-to-load-images-in-compose-and-i-need-to-se
@@ -99,20 +97,27 @@ class CoilSingleton(
 	private inner class LocalCoverInterceptor : Interceptor {
 		override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
 			val request = chain.request
-			val coverId = (request.data as? String)
-				?.toUri()
-				?.getQueryParameter("id")
-				?: request.diskCacheKey?.substringBefore("#size=")
+			val dataStr = request.data as? String
+			val coverId = when {
+				dataStr == null -> null
+				dataStr.startsWith("ar_") -> dataStr
+				else -> dataStr.toUri().getQueryParameter("id")
+			} ?: request.diskCacheKey?.substringBefore("#size=")
 
-			val file = coverId?.let(storageManager::getCoverArtFile)
-				?: return chain.proceed()
+			val requestedSize = (chain.size.width as? Dimension.Pixels)?.px
+			val file = coverId?.let { coverArtCache.file(it, requestedSize) }
+				?: coverId?.takeIf { !it.startsWith("ar_") }?.let { coverArtCache.ensure(it, requestedSize) }
 
-			return chain.withRequest(
-				request.newBuilder()
-					.data(file)
-					.diskCachePolicy(CachePolicy.DISABLED)
-					.build()
-			).proceed()
+			if (file != null) {
+				return chain.withRequest(
+					request.newBuilder()
+						.data(file)
+						.diskCachePolicy(CachePolicy.DISABLED)
+						.build()
+				).proceed()
+			}
+
+			return chain.proceed()
 		}
 	}
 
@@ -121,6 +126,14 @@ class CoilSingleton(
 
 	val coilImageLoader: ImageLoader by lazy { getImageLoader() }
 	val staticCoilImageLoader: ImageLoader by lazy { getStaticImageLoader() }
+
+	fun clearMemoryCache() {
+		sharedMemoryCache?.clear()
+	}
+
+	fun clearDiskCache() {
+		sharedDiskCache?.clear()
+	}
 
 	private fun getDiskCache(): DiskCache {
 		return sharedDiskCache ?: DiskCache.Builder()

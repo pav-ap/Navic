@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,6 +8,8 @@ package paige.navic.ui.screen.queue.component
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -29,26 +30,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.preferences.PreferenceManager
+import paige.navic.core.ui.component.MarqueeText
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.SwipeToDismissBox
+import paige.navic.core.ui.component.Waveform
+import paige.navic.database.entity.QueueSong
+import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
 import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.settings.ExplicitContentPlayback
-import paige.navic.ui.component.common.CoverArt
-import paige.navic.ui.component.common.MarqueeText
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.common.SwipeToDismissBox
-import paige.navic.ui.component.common.Waveform
-import paige.navic.ui.core.QueueSong
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Delete
 import paige.navic.icons.outlined.DragHandle
 import paige.navic.icons.outlined.Lock
 import paige.navic.icons.outlined.Offline
+import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.component.common.CoverArt
 import paige.navic.ui.util.buildSongInfoString
 
 @Composable
@@ -62,13 +66,14 @@ fun QueueScreenItem(
 	onDrag: () -> Unit,
 	onClick: () -> Unit,
 	onRemove: () -> Unit,
-	isOffline: Boolean = false,
 	isDownloaded: Boolean = false
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
+	val reachability = koinInject<ReachabilityFlow>()
+	val isReachable by reachability.isReachable.collectAsStateWithLifecycle()
 	val isExplicit = song.explicitStatus == DomainExplicitStatus.Explicit
 		&& preferenceManager.explicitContentPlayback != ExplicitContentPlayback.Allowed
-	val maybeUnavailable = isOffline && !isDownloaded
+	val maybeUnavailable = !isReachable && !isDownloaded
 
 	val elevation by animateDpAsState(
 		targetValue = if (isDragging) 8.dp else 0.dp,
@@ -181,12 +186,21 @@ fun QueueScreenItem(
 							if (isSelected) {
 								Waveform(isPlaying = isPlaying)
 							}
-							IconButton(
-								onClick = onDrag
+							Box(
+								modifier = Modifier
+									.size(40.dp)
+									.pointerInput(onDrag) {
+										awaitEachGesture {
+											awaitFirstDown(requireUnconsumed = false)
+											onDrag()
+										}
+									},
+								contentAlignment = Alignment.Center
 							) {
 								Icon(
 									Icons.Outlined.DragHandle,
-									contentDescription = stringResource(R.string.action_reorder)
+									contentDescription = stringResource(R.string.action_reorder),
+									tint = MaterialTheme.colorScheme.onSurfaceVariant
 								)
 							}
 						}

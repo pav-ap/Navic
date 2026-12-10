@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -29,67 +29,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import paige.navic.R
-import paige.navic.di.LocalNavStack
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.util.withoutTop
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.DomainGenre
 import paige.navic.domain.model.DomainPlaylist
-import paige.navic.ui.component.layout.horizontalSection
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.History
 import paige.navic.icons.outlined.LibraryAdd
 import paige.navic.icons.outlined.Shuffle
 import paige.navic.icons.outlined.Star
-import paige.navic.ui.navigation.Screen
+import paige.navic.ui.component.layout.horizontalSection
 import paige.navic.ui.screen.album.component.AlbumListScreenGridItem
 import paige.navic.ui.screen.artist.ArtistListScreenGridItem
 import paige.navic.ui.screen.genre.component.GenreListScreenCard
 import paige.navic.ui.screen.playlist.component.PlaylistListScreenGridItem
 import paige.navic.ui.screen.stats.viewmodel.StatisticsState
-import paige.navic.ui.util.withoutTop
 
 @Composable
 fun LibraryScreenContent(
 	state: LazyGridState,
 	scrollBehavior: TopAppBarScrollBehavior,
 	innerPadding: PaddingValues,
-	onSetShareId: (String) -> Unit,
 
 	// albums
-	albumsState: LazyPagingItems<DomainAlbum>,
-	selectedAlbum: DomainAlbum?,
-	selectedAlbumIsStarred: Boolean,
-	selectedAlbumRating: Int,
+	albumsState: LazyPagingItems<DomainAlbum>?,
 	onSelectAlbum: (DomainAlbum) -> Unit,
-	onClearAlbumSelection: () -> Unit,
-	onStarSelectedAlbum: (Boolean) -> Unit,
-	onRateSelectedAlbum: (Int) -> Unit,
-	onPlayAlbumNext: () -> Unit,
-	onAddAlbumToQueue: () -> Unit,
 
 	// artists
-	artistsState: LazyPagingItems<DomainArtist>,
-	selectedArtist: DomainArtist?,
-	selectedArtistAlbums: List<DomainAlbum>?,
-	selectedArtistIsStarred: Boolean,
+	artistsState: LazyPagingItems<DomainArtist>?,
 	onSelectArtist: (DomainArtist) -> Unit,
-	onClearArtistSelection: () -> Unit,
-	onStarSelectedArtist: (Boolean) -> Unit,
-	onPlayArtistNext: () -> Unit,
-	onAddArtistToQueue: () -> Unit,
 
 	// playlists
-	playlistsState: LazyPagingItems<DomainPlaylist>,
-	selectedPlaylist: DomainPlaylist?,
+	playlistsState: LazyPagingItems<DomainPlaylist>?,
 	onSelectPlaylist: (DomainPlaylist) -> Unit,
-	onClearPlaylistSelection: () -> Unit,
-	onDeletePlaylist: (String) -> Unit,
-	onPlayPlaylistNext: () -> Unit,
-	onAddPlaylistToQueue: () -> Unit,
 
 	// genres
-	genresState: LazyPagingItems<DomainGenre>,
+	genresState: LazyPagingItems<DomainGenre>?,
 
 	// stats
 	statsState: StatisticsState
@@ -134,18 +113,11 @@ fun LibraryScreenContent(
 			seeAll = true
 		) { album ->
 			AlbumListScreenGridItem(
-				modifier = Modifier.animateItem().width(150.dp),
+				modifier = Modifier
+					.animateItem()
+					.width(150.dp),
 				album = album,
-				selected = album == selectedAlbum,
-				starred = selectedAlbumIsStarred,
-				onSelect = { onSelectAlbum(album) },
-				onDeselect = { onClearAlbumSelection() },
-				onSetStarred = { onStarSelectedAlbum(it) },
-				onSetShareId = { onSetShareId(it) },
-				onPlayNext = onPlayAlbumNext,
-				onAddToQueue = onAddAlbumToQueue,
-				rating = selectedAlbumRating,
-				onSetRating = onRateSelectedAlbum
+				onLongClick = { onSelectAlbum(album) }
 			)
 		}
 
@@ -156,15 +128,11 @@ fun LibraryScreenContent(
 			seeAll = true
 		) { playlist ->
 			PlaylistListScreenGridItem(
-				modifier = Modifier.animateItem().width(150.dp),
+				modifier = Modifier
+					.animateItem()
+					.width(150.dp),
 				playlist = playlist,
-				selected = playlist == selectedPlaylist,
-				onSelect = { onSelectPlaylist(playlist) },
-				onDeselect = { onClearPlaylistSelection() },
-				onSetDeletionId = { onDeletePlaylist(it) },
-				onSetShareId = { onSetShareId(it) },
-				onPlayNext = onPlayPlaylistNext,
-				onAddToQueue = onAddPlaylistToQueue
+				onLongClick = { onSelectPlaylist(playlist) }
 			)
 		}
 
@@ -175,16 +143,11 @@ fun LibraryScreenContent(
 			seeAll = true
 		) { artist ->
 			ArtistListScreenGridItem(
-				modifier = Modifier.animateItem().width(150.dp),
+				modifier = Modifier
+					.animateItem()
+					.width(150.dp),
 				artist = artist,
-				selected = artist == selectedArtist,
-				selectedArtistAlbums = selectedArtistAlbums,
-				starred = selectedArtistIsStarred,
-				onSelect = { onSelectArtist(artist) },
-				onDeselect = { onClearArtistSelection() },
-				onSetStarred = { onStarSelectedArtist(it) },
-				onPlayNext = onPlayArtistNext,
-				onAddToQueue = onAddArtistToQueue
+				onLongClick = { onSelectArtist(artist) }
 			)
 		}
 

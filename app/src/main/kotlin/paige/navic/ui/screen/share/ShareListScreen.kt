@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -9,6 +9,7 @@ package paige.navic.ui.screen.share
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -32,23 +33,19 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
-import paige.navic.di.LocalBottomBarScrollManager
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.util.withoutTop
 import paige.navic.di.LocalSnackBarState
-import paige.navic.preferences.PreferenceManager
 import paige.navic.domain.manager.ui.ShareManager
-import paige.navic.domain.model.settings.BottomBarVisibilityMode
+import paige.navic.domain.model.state.UiState
 import paige.navic.ui.component.common.ContentUnavailable
 import paige.navic.ui.component.dialog.DeletionDialog
 import paige.navic.ui.component.dialog.DeletionTarget
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.PullToRefreshBox
-import paige.navic.ui.component.layout.RootBottomBar
+import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.artGridError
 import paige.navic.ui.component.sheet.ShareSheet
-import paige.navic.ui.core.UiState
 import paige.navic.ui.screen.share.component.ShareListScreenItem
 import paige.navic.ui.screen.share.viewmodel.ShareListViewModel
-import paige.navic.ui.util.withoutTop
 
 @Composable
 fun ShareListScreen() {
@@ -57,7 +54,6 @@ fun ShareListScreen() {
 	val state by viewModel.uiState.collectAsStateWithLifecycle()
 
 	val shareManager = koinInject<ShareManager>()
-	val preferenceManager = koinInject<PreferenceManager>()
 	val resources = LocalResources.current
 	val snackBarState = LocalSnackBarState.current
 	val scope = rememberCoroutineScope()
@@ -66,20 +62,12 @@ fun ShareListScreen() {
 
 	Scaffold(
 		topBar = { NestedTopBar({ Text(stringResource(R.string.title_shares)) }) },
-		bottomBar = {
-			val scrollManager = LocalBottomBarScrollManager.current
-			if (preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens) {
-				RootBottomBar(scrolled = scrollManager.isTriggered)
-			}
-		}
+		bottomBar = { RootBottomBarSpace() }
 	) { contentPadding ->
-		PullToRefreshBox(
+		Box(
 			modifier = Modifier
 				.padding(top = contentPadding.calculateTopPadding())
-				.background(MaterialTheme.colorScheme.surface),
-			finished = state !is UiState.Loading,
-			onRefresh = { viewModel.refreshShares() },
-			key = state
+				.background(MaterialTheme.colorScheme.surface)
 		) {
 			Crossfade(state) { stateValue ->
 				LazyVerticalGrid(
@@ -108,7 +96,7 @@ fun ShareListScreen() {
 									onSwipeToDelete = { deletionId = share.id }
 								)
 							}
-							if (stateValue.data.items.isEmpty()) {
+							if (items.isEmpty()) {
 								item(span = { GridItemSpan(maxLineSpan) }) {
 									ContentUnavailable(
 										label = stringResource(R.string.info_no_shares)

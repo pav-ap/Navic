@@ -1,11 +1,13 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.server
 
+import androidx.media3.common.Player
+import kotlinx.coroutines.flow.SharedFlow
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumInfo
 import paige.navic.domain.model.DomainAlbumListType
@@ -19,17 +21,10 @@ import paige.navic.domain.model.DomainRadio
 import paige.navic.domain.model.DomainSearchResult
 import paige.navic.domain.model.DomainShare
 import paige.navic.domain.model.DomainSong
-import paige.navic.domain.model.DomainUser
 import paige.navic.domain.model.ServerLyrics
 import kotlin.time.Instant
 
-interface MusicServer {
-	suspend fun ping(): ServerStatus
-
-	suspend fun serverInfo(): ServerInfo
-
-	suspend fun currentUser(): DomainUser
-
+interface MusicServer : MusicProvider {
 	suspend fun getAlbums(
 		type: DomainAlbumListType,
 		size: Int = 10,
@@ -64,16 +59,14 @@ interface MusicServer {
 
 	suspend fun setRating(id: String, rating: Int)
 
-	suspend fun scrobble(
-		id: String,
-		submission: Boolean = true,
-		time: Instant? = null
-	)
-
 	suspend fun reportPlayback(
 		id: String,
 		positionMs: Long,
 		state: DomainPlaybackState,
+		isDeviceMuted: Boolean,
+		deviceVolume: Int,
+		@Player.RepeatMode repeatMode: Int,
+		shuffleModeEnabled: Boolean,
 		playbackRate: Float = 1f
 	)
 
@@ -90,20 +83,13 @@ interface MusicServer {
 
 	suspend fun deletePlaylist(id: String)
 
-	suspend fun getPlaybackStreamUrl(
-		id: String,
-		bitrateKbps: Int = 0,
-		format: String? = null,
-		skipTranscodeDecisions: Boolean = false
-	): String
-
-	fun getCoverArtUrl(id: String, size: String? = null): String
-
-	suspend fun getCoverArt(id: String, size: String? = null): ByteArray
-
-	fun getAvatarUrl(username: String): String?
-
 	fun parseResponseError(contentType: String?, body: String): ServerException?
+}
+
+interface BulkLibraryServer {
+	suspend fun getLibraryAlbumPage(offset: Int, size: Int): List<DomainAlbum>
+
+	suspend fun getLibrarySongPage(offset: Int, size: Int): List<DomainSong>
 }
 
 interface ChatServer {
@@ -144,7 +130,11 @@ interface RadioServer {
 interface PlaylistCoverServer {
 	suspend fun isImageAbsent(playlistId: String): Boolean
 
-	suspend fun uploadPlaylistCover(id: String, bytes: ByteArray, contentType: String?)
+	suspend fun uploadPlaylistCover(id: String, bytes: ByteArray, contentType: String)
 
 	suspend fun removePlaylistCover(id: String)
+}
+
+interface CommandFlowServer {
+	val commands: SharedFlow<ServerCommand>
 }

@@ -1,128 +1,130 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.server.navidrome.api
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.accept
-import io.ktor.client.request.forms.MultiPartFormDataContent
-import io.ktor.client.request.header
-import io.ktor.client.request.parameter
-import io.ktor.client.request.post
-import io.ktor.client.request.request
-import io.ktor.client.request.setBody
-import io.ktor.client.request.url
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.PartData
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
-import io.ktor.serialization.kotlinx.json.json
-import io.ktor.utils.io.ByteReadChannel
-import kotlinx.serialization.Serializable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import paige.navic.core.jsontape.TapeJson
 import paige.navic.domain.server.InvalidCredentialsException
 import paige.navic.domain.server.ServerException
+import paige.navic.domain.server.navidrome.api.domain.NavidromeAlbum
+import paige.navic.domain.server.navidrome.api.domain.NavidromeArtist
 import paige.navic.domain.server.navidrome.api.domain.NavidromeAuthResponse
 import paige.navic.domain.server.navidrome.api.domain.NavidromeCredentials
+import paige.navic.domain.server.navidrome.api.domain.NavidromeGenre
+import paige.navic.domain.server.navidrome.api.domain.NavidromePlaylist
+import paige.navic.domain.server.navidrome.api.domain.NavidromeSong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Instant
 
 class NavidromeClient(
 	baseUrl: String,
-	private val username: String,
-	private val password: String,
-	engine: HttpClientEngine
+	private val client: OkHttpClient,
+	sessionToken: String,
+	private val onRefreshToken: ((String) -> Unit)? = null,
+	private val onUnauthorized: (suspend () -> String?)? = null,
+	private val tape: TapeJson? = null
 ) {
 	private val baseUrl = baseUrl.removeSuffix("/")
-	private val json = Json { ignoreUnknownKeys = true }
+	private val url = baseUrl.toHttpUrl()
+	private val token = AtomicReference(sessionToken)
 
-	private val client = HttpClient(engine) {
-		install(ContentNegotiation) {
-			json(json)
-		}
-	}
+	suspend fun albumPage(
+		start: Int,
+		end: Int,
+		sort: String = "name",
+		order: String = "ASC"
+	): List<NavidromeAlbum> = decode(
+		get("/api/album", page(start, end, sort, order)),
+		ListSerializer(NavidromeAlbum.serializer())
+	)
 
-	@Volatile
-	private var authToken: String? = null
+	suspend fun album(id: String): NavidromeAlbum =
+		decode(get("/api/album/$id"), NavidromeAlbum.serializer())
 
-	suspend fun getSongFilePath(id: String): String {
-		val response = authorizedRequest {
-			method = HttpMethod.Get
-			url("$baseUrl/api/song/$id")
-			accept(ContentType.Application.Json)
-		}
+	suspend fun albumSongs(albumId: String): List<NavidromeSong> = decode(
+		get("/api/song", listOf("album_id" to albumId) + page(0, 0, "album", "ASC")),
+		ListSerializer(NavidromeSong.serializer())
+	)
 
-		return json.decodeFromString<NavidromeSong>(
-			response.bodyAsText()
-		).absolutePath
-	}
+	suspend fun songPage(
+		start: Int,
+		end: Int,
+		sort: String = "album",
+		order: String = "ASC"
+	): List<NavidromeSong> = decode(
+		get("/api/song", page(start, end, sort, order)),
+		ListSerializer(NavidromeSong.serializer())
+	)
 
-	suspend fun getAlbumSongPaths(albumId: String): Map<String, String> {
-		val response = authorizedRequest {
-			method = HttpMethod.Get
-			url("$baseUrl/api/song")
-			parameter("_filters", """{"album_id":"$albumId"}""")
-			accept(ContentType.Application.Json)
-		}
+	suspend fun song(id: String): NavidromeSong =
+		decode(get("/api/song/$id"), NavidromeSong.serializer())
 
-		return json.decodeFromString<List<NavidromeSong>>(
-			response.bodyAsText()
-		).associate { it.id to it.absolutePath }
-	}
+	suspend fun artistPage(
+		start: Int,
+		end: Int,
+		sort: String = "name",
+		order: String = "ASC"
+	): List<NavidromeArtist> = decode(
+		get("/api/artist", page(start, end, sort, order)),
+		ListSerializer(NavidromeArtist.serializer())
+	)
 
-	suspend fun getPlaylistInfo(id: String): NavidromePlaylist {
-		val response = authorizedRequest {
-			method = HttpMethod.Get
-			url("$baseUrl/api/playlist/$id")
-			accept(ContentType.Application.Json)
-		}
+	suspend fun playlists(): List<NavidromePlaylist> =
+		decode(get("/api/playlist"), ListSerializer(NavidromePlaylist.serializer()))
 
-		return json.decodeFromString<NavidromePlaylist>(response.bodyAsText())
-	}
+	suspend fun playlist(id: String): NavidromePlaylist =
+		decode(get("/api/playlist/$id"), NavidromePlaylist.serializer())
+
+	suspend fun playlistTracks(id: String): List<NavidromeSong> =
+		decode(get("/api/playlist/$id/tracks"), ListSerializer(NavidromeSong.serializer()))
+
+	suspend fun genres(): List<NavidromeGenre> =
+		decode(get("/api/genre"), ListSerializer(NavidromeGenre.serializer()))
+
+
+	suspend fun getSongFilePath(id: String): String =
+		song(id).absolutePath ?: throw ServerException("Navidrome has no path for song $id")
+
+	suspend fun getAlbumSongPaths(albumId: String): Map<String, String> =
+		albumSongs(albumId).mapNotNull { song -> song.absolutePath?.let { song.id to it } }.toMap()
+
+	suspend fun getPlaylistInfo(id: String): NavidromePlaylist = playlist(id)
 
 	suspend fun uploadPlaylistCover(id: String, bytes: ByteArray) {
-		val part = PartData.BinaryChannelItem(
-			provider = { ByteReadChannel(bytes) },
-			partHeaders = Headers.build {
-				append(
-					HttpHeaders.ContentDisposition,
-					"form-data; name=\"image\"; filename=\"cover.jpg\""
-				)
-			}
+		val body = MultipartBody.Builder()
+			.setType(MultipartBody.FORM)
+			.addFormDataPart(
+				name = "image",
+				filename = "cover.jpg",
+				body = bytes.toRequestBody("image/jpeg".toMediaType())
+			)
+			.build()
+
+		send(
+			Request.Builder()
+				.url("$baseUrl/api/playlist/$id/image")
+				.post(body)
+				.build()
 		)
-
-		val response = authorizedRequest {
-			method = HttpMethod.Post
-			url("$baseUrl/api/playlist/$id/image")
-			setBody(MultiPartFormDataContent(listOf(part)))
-		}
-
-		if (!response.status.isSuccess()) {
-			throw ServerException("Failed to upload playlist cover (${response.status})")
-		}
 	}
 
 	suspend fun removePlaylistCover(id: String) {
-		val response = authorizedRequest {
-			method = HttpMethod.Delete
-			url("$baseUrl/api/playlist/$id/image")
-		}
-
-		if (!response.status.isSuccess()) {
-			throw ServerException("Failed to remove playlist cover (${response.status})")
-		}
+		send(Request.Builder().url("$baseUrl/api/playlist/$id/image").delete().build())
 	}
 
 	suspend fun createShare(
@@ -131,100 +133,130 @@ class NavidromeClient(
 		downloadable: Boolean = false,
 		expiresAt: Instant? = null
 	): String {
-		val payload = CreateShareRequest(
-			resourceIds = resourceIds.joinToString(","),
-			description = description,
-			downloadable = downloadable,
-			expiresAt = expiresAt?.toString()
+		val payload = buildString {
+			append("{\"resourceIds\":")
+			append(Json.encodeToString(String.serializer(), resourceIds.joinToString(",")))
+			append(",\"description\":")
+			append(
+				description?.let { Json.encodeToString(String.serializer(), it) } ?: "null"
+			)
+			append(",\"downloadable\":")
+			append(downloadable)
+			append(",\"expiresAt\":")
+			append(expiresAt?.let { Json.encodeToString(String.serializer(), it.toString()) }
+				?: "null")
+			append('}')
+		}
+
+		val body = send(
+			Request.Builder()
+				.url("$baseUrl/api/share")
+				.post(payload.toRequestBody("application/json".toMediaType()))
+				.build()
 		)
 
-		val response = authorizedRequest {
-			method = HttpMethod.Post
-			url("$baseUrl/api/share")
-			contentType(ContentType.Application.Json)
-			setBody(payload)
-		}
+		val response = runCatching {
+			json.decodeFromString<NavidromeShareResponse>(body.decodeToString())
+		}.getOrElse { throw ServerException("Unexpected Navidrome share response") }
 
-		if (!response.status.isSuccess()) {
-			throw ServerException("Failed to create Navidrome share (${response.status})")
-		}
-
-		return json.decodeFromString<NavidromeShareResponse>(response.bodyAsText()).id
+		return response.id
 	}
 
-	private suspend fun authorizedRequest(
-		builder: HttpRequestBuilder.() -> Unit
-	): HttpResponse {
-		suspend fun send(token: String) = client.request {
-			header("x-nd-authorization", "Bearer $token")
-			builder()
-		}
+	private fun page(start: Int, end: Int, sort: String, order: String) =
+		listOf(
+			"_start" to start.toString(),
+			"_end" to end.toString(),
+			"_sort" to sort,
+			"_order" to order
+		)
 
-		var response = send(authToken ?: login())
-		if (response.status == HttpStatusCode.Unauthorized) {
-			response = send(login())
-		}
+	private suspend fun get(
+		path: String,
+		params: List<Pair<String, String>> = emptyList()
+	): ByteArray {
+		val builder = url.newBuilder()
+		path.split('/').filter(String::isNotEmpty).forEach(builder::addPathSegment)
+		params.forEach { (key, value) -> builder.addQueryParameter(key, value) }
 
-		return response
+		return send(Request.Builder().url(builder.build()).get().build())
 	}
 
-	private suspend fun login(): String {
-		val response = client.post("$baseUrl/auth/login") {
-			contentType(ContentType.Application.Json)
-			setBody(NavidromeCredentials(username = username, password = password))
+	private suspend fun send(request: Request): ByteArray = withContext(Dispatchers.IO) {
+		var response = call(request.withToken())
+		if (response.code == UNAUTHORIZED) {
+			val fresh = onUnauthorized?.invoke()
+			if (fresh != null) {
+				token.set(fresh)
+				response.close()
+				response = call(request.withToken())
+			}
 		}
 
-		if (!response.status.isSuccess()) {
-			throw InvalidCredentialsException("Failed to log in to Navidrome (${response.status})")
-		}
+		response.use {
+			it.header(HEADER)?.removePrefix(BEARER)?.let { updated ->
+				token.set(updated)
+				onRefreshToken?.invoke(updated)
+			}
 
-		return json.decodeFromString<NavidromeAuthResponse>(response.bodyAsText())
-			.token
-			.also { authToken = it }
+			val body = it.body?.bytes() ?: ByteArray(0)
+			if (!it.isSuccessful) {
+				throw ServerException(
+					"Navidrome ${request.method} ${request.url.encodedPath} failed (${it.code})"
+				)
+			}
+			body
+		}
+	}
+
+	private fun call(request: Request) = client.newCall(request).execute()
+
+	private fun Request.withToken(): Request = newBuilder()
+		.header(HEADER, "$BEARER${token.get()}")
+		.build()
+
+	private fun <T> decode(bytes: ByteArray, deserializer: DeserializationStrategy<T>): T {
+		tape?.let { tape ->
+			runCatching { tape.decodeFromBytes(deserializer, bytes) }.onSuccess { return it }
+		}
+		return json.decodeFromString(deserializer, bytes.decodeToString())
+	}
+
+	companion object {
+		private val json = Json { ignoreUnknownKeys = true }
+		private const val HEADER = "x-nd-authorization"
+		private const val BEARER = "Bearer "
+		private const val UNAUTHORIZED = 401
+
+		suspend fun login(
+			client: OkHttpClient,
+			baseUrl: String,
+			username: String,
+			password: String
+		): NavidromeAuthResponse = withContext(Dispatchers.IO) {
+			val body = json.encodeToString(
+				NavidromeCredentials.serializer(),
+				NavidromeCredentials(username = username, password = password)
+			)
+
+			val response = client.newCall(
+				Request.Builder()
+					.url("${baseUrl.removeSuffix("/")}/auth/login")
+					.post(body.toRequestBody("application/json".toMediaType()))
+					.build()
+			).execute()
+
+			response.use {
+				val bytes = it.body.bytes() ?: ByteArray(0)
+				if (!it.isSuccessful) {
+					throw InvalidCredentialsException(
+						"Failed to log in to Navidrome (${it.code})"
+					)
+				}
+				json.decodeFromString(bytes.decodeToString())
+			}
+		}
 	}
 }
 
-@Serializable
-private data class CreateShareRequest(
-	val resourceIds: String,
-	val description: String?,
-	val downloadable: Boolean,
-	val expiresAt: String?
-)
-
-@Serializable
 private data class NavidromeShareResponse(val id: String)
 
-@Serializable
-private data class NavidromeSong(
-	val id: String,
-	val path: String,
-	val libraryPath: String
-) {
-	val absolutePath: String
-		get() {
-			val separator = if (libraryPath.contains('\\')) "\\" else "/"
-			return libraryPath.trimEnd('/', '\\') + separator + path.trimStart('/', '\\')
-		}
-}
-
-@Serializable
-data class NavidromePlaylist(
-	val imageAbsent: Boolean,
-	val id: String,
-	val name: String,
-	val comment: String,
-	val duration: Long,
-	val size: Long,
-	val songCount: Int,
-	val ownerName: String,
-	val ownerId: String,
-	val public: Boolean,
-	val path: String,
-	val sync: Boolean,
-	val uploadedImage: String,
-	val createdAt: String,
-	val updatedAt: String,
-	val rules: JsonElement? = null,
-	val evaluatedAt: String? = null
-)

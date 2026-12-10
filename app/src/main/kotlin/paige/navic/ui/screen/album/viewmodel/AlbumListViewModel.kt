@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import paige.navic.database.dao.LetterCount
 import paige.navic.preferences.PreferenceManager
 import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.manager.session.SessionState
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumListType
@@ -30,8 +31,9 @@ class AlbumListViewModel(
 	initialFilters: Set<DomainFilter>? = null,
 	private val repository: AlbumRepository,
 	private val sessionManager: SessionManager,
-	private val preferenceManager: PreferenceManager
-) : SelectableViewModel<DomainAlbum>() {
+	private val preferenceManager: PreferenceManager,
+	snackBarManager: SnackBarManager
+) : SelectableViewModel<DomainAlbum>(snackBarManager) {
 	val listType: StateFlow<DomainAlbumListType>
 		field = MutableStateFlow(initialListType ?: preferenceManager.albumSortType)
 
@@ -70,18 +72,16 @@ class AlbumListViewModel(
 		}
 	}
 
-	fun starAlbum(isStarred: Boolean) {
+	fun starAlbum(albumId: String, isStarred: Boolean) {
 		launch {
-			val selection = selected ?: return@launch
-			if (isStarred) repository.starAlbum(selection.id) else repository.unstarAlbum(selection.id)
+			if (isStarred) repository.starAlbum(albumId) else repository.unstarAlbum(albumId)
 			refreshAlbums(false)
 		}
 	}
 
-	fun setRating(newRating: Int) {
+	fun setRating(albumId: String, newRating: Int) {
 		launch {
-			val selection = selected ?: return@launch
-			repository.rateAlbum(selection.id, newRating)
+			repository.rateAlbum(albumId, newRating)
 			refreshAlbums(false)
 		}
 	}

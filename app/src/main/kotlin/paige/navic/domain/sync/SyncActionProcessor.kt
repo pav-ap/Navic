@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,6 +8,7 @@ package paige.navic.domain.sync
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import paige.navic.core.common.util.Logger
 import paige.navic.database.dao.PlaylistDao
 import paige.navic.database.dao.SyncActionDao
 import paige.navic.database.entity.CreatePlaylistContent
@@ -15,7 +16,7 @@ import paige.navic.database.entity.PlaylistSongCrossRef
 import paige.navic.database.entity.SyncActionType
 import paige.navic.database.mapper.toEntity
 import paige.navic.domain.manager.session.SessionManager
-import paige.navic.util.Logger
+import paige.navic.domain.server.ScrobbleProvider
 
 class SyncActionProcessor(
 	private val syncDao: SyncActionDao,
@@ -23,6 +24,10 @@ class SyncActionProcessor(
 	private val sessionManager: SessionManager
 ) {
 	suspend fun processPending(): Result<Unit> {
+		val server = sessionManager.server ?: run {
+			syncDao.clearAllActions()
+			return Result.success(Unit)
+		}
 		try {
 			while (true) {
 				val actions = syncDao.getPendingActions()
@@ -30,23 +35,24 @@ class SyncActionProcessor(
 
 				for ((id, actionType, itemId, content, time) in actions) {
 					when (actionType) {
-						SyncActionType.STAR -> sessionManager.api.star(itemId)
-						SyncActionType.UNSTAR -> sessionManager.api.unstar(itemId)
+						SyncActionType.STAR -> server.star(itemId)
+						SyncActionType.UNSTAR -> server.unstar(itemId)
 						SyncActionType.DELETE_PLAYLIST ->
-							sessionManager.api.deletePlaylist(itemId)
+							server.deletePlaylist(itemId)
 
-						SyncActionType.SCROBBLE -> sessionManager.api.scrobble(
-							itemId,
-							submission = true,
-							time = time
-						)
+						SyncActionType.SCROBBLE ->
+							(sessionManager.provider as? ScrobbleProvider)?.scrobble(
+								itemId,
+								submission = true,
+								time = time
+							)
 
-						SyncActionType.STAR_0 -> sessionManager.api.setRating(itemId, 0)
-						SyncActionType.STAR_1 -> sessionManager.api.setRating(itemId, 1)
-						SyncActionType.STAR_2 -> sessionManager.api.setRating(itemId, 2)
-						SyncActionType.STAR_3 -> sessionManager.api.setRating(itemId, 3)
-						SyncActionType.STAR_4 -> sessionManager.api.setRating(itemId, 4)
-						SyncActionType.STAR_5 -> sessionManager.api.setRating(itemId, 5)
+						SyncActionType.STAR_0 -> server.setRating(itemId, 0)
+						SyncActionType.STAR_1 -> server.setRating(itemId, 1)
+						SyncActionType.STAR_2 -> server.setRating(itemId, 2)
+						SyncActionType.STAR_3 -> server.setRating(itemId, 3)
+						SyncActionType.STAR_4 -> server.setRating(itemId, 4)
+						SyncActionType.STAR_5 -> server.setRating(itemId, 5)
 
 						SyncActionType.CREATE_PLAYLIST -> {
 							val contentObj = content?.let {
@@ -60,7 +66,7 @@ class SyncActionProcessor(
 							val songIds = contentObj?.songIds ?: emptyList()
 
 							if (!name.isNullOrBlank()) {
-								val remotePlaylist = sessionManager.api.createPlaylist(name, songIds)
+								val remotePlaylist = server.createPlaylist(name, songIds)
 								val remoteEntity = remotePlaylist.toEntity()
 
 								playlistDao.deletePlaylist(itemId)
@@ -69,16 +75,27 @@ class SyncActionProcessor(
 								playlistDao.insertPlaylist(remoteEntity)
 								val remoteCrossRefs = if (remotePlaylist.songs.isNotEmpty()) {
 									remotePlaylist.songs.mapIndexed { index, song ->
-										PlaylistSongCrossRef(playlistId = remotePlaylist.id, songId = song.id, position = index)
+										PlaylistSongCrossRef(
+											playlistId = remotePlaylist.id,
+											songId = song.id,
+											position = index
+										)
 									}
 								} else {
 									songIds.mapIndexed { index, songId ->
-										PlaylistSongCrossRef(playlistId = remotePlaylist.id, songId = songId, position = index)
+										PlaylistSongCrossRef(
+											playlistId = remotePlaylist.id,
+											songId = songId,
+											position = index
+										)
 									}
 								}
 								playlistDao.insertPlaylistSongCrossRefs(remoteCrossRefs)
 
-								syncDao.updateItemId(oldItemId = itemId, newItemId = remotePlaylist.id)
+								syncDao.updateItemId(
+									oldItemId = itemId,
+									newItemId = remotePlaylist.id
+								)
 							}
 						}
 					}

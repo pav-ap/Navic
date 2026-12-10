@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -19,7 +19,13 @@ fun ArtistEntity.toDomainModel() = DomainArtist(
 	userRating = this.userRating,
 	sortName = this.sortName,
 	musicBrainzId = this.musicBrainzId,
-	lastFmUrl = this.lastFmUrl,
+	externalUrl = this.externalUrl,
+	listeners = this.listeners,
+	location = this.location,
+	bornYear = this.bornYear,
+	yearsActive = this.yearsActive,
+	genres = this.genres,
+	metadataFetchedAt = this.metadataFetchedAt,
 	roles = this.roles,
 	biography = this.biography,
 	similarArtistIds = this.similarArtistIds
@@ -35,7 +41,13 @@ fun DomainArtist.toEntity() = ArtistEntity(
     userRating = this.userRating,
     sortName = this.sortName,
     musicBrainzId = this.musicBrainzId,
-    lastFmUrl = this.lastFmUrl,
+    externalUrl = this.externalUrl,
+    listeners = this.listeners,
+	location = this.location,
+	bornYear = this.bornYear,
+	yearsActive = this.yearsActive,
+	genres = this.genres,
+	metadataFetchedAt = this.metadataFetchedAt,
     roles = this.roles,
     biography = this.biography,
     similarArtistIds = this.similarArtistIds

@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -29,17 +29,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.di.LocalNavStack
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.domain.manager.playback.AudioGainManager
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.settings.ReplayGainMode
-import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.layout.NestedTopBar
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Info
-import paige.navic.ui.navigation.Screen
+import paige.navic.playback.exoplayer.ExoStateHolder
+import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 import paige.navic.ui.screen.settings.component.SettingsNavItem
@@ -54,6 +55,7 @@ fun AudioEffectsScreen() {
 	val preferenceManager = koinInject<PreferenceManager>()
 	val audioGainManager = koinInject<AudioGainManager>()
 	val snackBarManager = koinInject<SnackBarManager>()
+	val exoStateHolder = koinInject<ExoStateHolder>()
 	val backStack = LocalNavStack.current
 
 	Scaffold(
@@ -109,7 +111,6 @@ fun AudioEffectsScreen() {
 						supportingContent = { Text(stringResource(R.string.subtitle_gapless_playback)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 5)
 					)
-					// TODO: this shouldn't really need a full app restart
 					SettingsSliderItem(
 						content = { Text(stringResource(R.string.option_crossfade)) },
 						trailingContent = {
@@ -123,7 +124,7 @@ fun AudioEffectsScreen() {
 						valueRange = 0f..10f,
 						steps = 9,
 						onValueChange = { preferenceManager.crossfadeDuration = it.round(0) },
-						onValueChangeFinished = { snackBarManager.notifyRestartRequired() },
+						onValueChangeFinished = { exoStateHolder.applyCrossfadeConfiguration() },
 						shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = 5)
 					)
 					SettingsToggleItem(

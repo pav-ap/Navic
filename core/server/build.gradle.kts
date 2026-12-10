@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -17,6 +17,8 @@ dependencies {
 	api(project(":core:model"))
 	implementation(project(":core:common"))
 	implementation(project(":core:database"))
+	api(project(":core:json-tape"))
+	implementation(project(":vendor:musikr"))
 
 	implementation(libs.subsonicKotlin)
 	api(libs.jellyfin.core)
@@ -26,6 +28,8 @@ dependencies {
 	implementation(libs.ktor.serialization.json)
 	implementation(libs.kotlinx.serialization.json)
 	implementation(libs.kotlinx.coroutines.core)
+	implementation(libs.okhttp)
+	implementation(libs.androidx.core.ktx)
 	implementation(libs.androidx.media3.common)
 	implementation(libs.androidx.media3.decoder.ffmpeg)
 	implementation(libs.androidx.annotation)

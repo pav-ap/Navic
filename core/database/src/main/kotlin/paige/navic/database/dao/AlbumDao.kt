@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -15,9 +15,9 @@ import androidx.room3.RawQuery
 import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
 import kotlinx.coroutines.flow.Flow
+import paige.navic.core.common.util.Logger
 import paige.navic.database.entity.AlbumEntity
 import paige.navic.database.relation.AlbumWithSongs
-import paige.navic.util.Logger
 import kotlin.time.Instant
 
 @Dao
@@ -48,7 +48,8 @@ interface AlbumDao {
 	@Query("SELECT * FROM AlbumEntity ORDER BY createdAt DESC, name COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun getNewestAlbumsPage(limit: Int, offset: Int): List<AlbumEntity>
 
-	@Query("""
+	@Query(
+		"""
 		SELECT * FROM AlbumEntity
 		ORDER BY (
 			(
@@ -63,7 +64,8 @@ interface AlbumDao {
 			) * :seed
 		) % 2147483647, albumId
 		LIMIT :limit OFFSET :offset
-	""")
+	"""
+	)
 	suspend fun getRandomAlbumsPage(seed: Int, limit: Int, offset: Int): List<AlbumEntity>
 
 	@Query("SELECT * FROM AlbumEntity WHERE playCount != 0 ORDER BY playCount DESC, name COLLATE NOCASE LIMIT :limit OFFSET :offset")
@@ -86,6 +88,12 @@ interface AlbumDao {
 
 	@Query("UPDATE AlbumEntity SET userRating = :userRating WHERE albumId = :albumId")
 	suspend fun updateAlbumRating(albumId: String, userRating: Int?)
+
+	@Query("UPDATE AlbumEntity SET playCount = playCount + 1, lastPlayedAt = :playedAt WHERE albumId = :albumId")
+	suspend fun recordPlay(albumId: String, playedAt: Instant)
+
+	@Query("SELECT * FROM AlbumEntity WHERE albumId IN (:ids)")
+	suspend fun getAlbumEntitiesByIds(ids: List<String>): List<AlbumEntity>
 
 	@Transaction
 	@Query("SELECT * FROM AlbumEntity WHERE artistId = :artistId ORDER BY year DESC")

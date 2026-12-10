@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -15,8 +15,8 @@ import androidx.room3.RawQuery
 import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
 import kotlinx.coroutines.flow.Flow
+import paige.navic.core.common.util.Logger
 import paige.navic.database.entity.ArtistEntity
-import paige.navic.util.Logger
 import kotlin.time.Instant
 
 data class LetterCount(
@@ -40,6 +40,14 @@ interface ArtistDao {
 
 	@Query("SELECT * FROM ArtistEntity ORDER BY name COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun getArtistsPage(limit: Int, offset: Int): List<ArtistEntity>
+
+	@Query(
+		"SELECT * FROM ArtistEntity " +
+				"WHERE metadataFetchedAt IS NULL AND albumCount > 0 AND name != '[Unknown Artist]' " +
+				"ORDER BY (starredAt IS NULL) ASC, albumCount DESC, name COLLATE NOCASE " +
+				"LIMIT :limit"
+	)
+	suspend fun getArtistsNeedingMetadata(limit: Int): List<ArtistEntity>
 
 	@Query("SELECT * FROM ArtistEntity WHERE starredAt IS NOT NULL ORDER BY name COLLATE NOCASE LIMIT :limit OFFSET :offset")
 	suspend fun getStarredArtistsPage(limit: Int, offset: Int): List<ArtistEntity>
@@ -87,8 +95,11 @@ interface ArtistDao {
 	suspend fun deleteObsoleteArtists(remoteIds: Set<String>) {
 		getAllArtistIds().forEach { localId ->
 			if (localId !in remoteIds) {
-				Logger.w("ArtistDao", "artist $localId no longer exists remotely")
-				deleteArtist(localId)
+				val artist = getArtistById(localId)
+				if (artist != null && artist.albumCount > 0) {
+					Logger.w("ArtistDao", "artist $localId no longer exists remotely")
+					deleteArtist(localId)
+				}
 			}
 		}
 	}

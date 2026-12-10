@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -29,37 +29,29 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import kotlinx.collections.immutable.toImmutableList
 import paige.navic.R
+import paige.navic.core.ui.component.AlphabeticalScroller
+import paige.navic.core.ui.util.withoutTop
 import paige.navic.database.dao.LetterCount
-import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.DomainArtistListType
 import paige.navic.domain.model.settings.ListViewMode
-import paige.navic.ui.component.common.AlphabeticalScroller
 import paige.navic.ui.component.common.ContentUnavailable
 import paige.navic.ui.component.layout.ArtGrid
 import paige.navic.ui.component.layout.artGridPlaceholder
 import paige.navic.ui.screen.artist.ArtistListScreenGridItem
-import paige.navic.ui.util.withoutTop
 
 @Composable
 fun ArtistListScreenContent(
 	artists: LazyPagingItems<DomainArtist>?,
 	isLoading: Boolean,
 	letterCounts: List<LetterCount>,
-	starred: Boolean,
 	selectedSorting: DomainArtistListType,
 	gridState: LazyGridState,
 	scrollBehavior: TopAppBarScrollBehavior,
 	innerPadding: PaddingValues,
 	nested: Boolean,
-	selectedArtist: DomainArtist?,
-	selectedArtistAlbums: List<DomainAlbum>?,
 	selectedViewMode: ListViewMode,
-	onUpdateSelection: (DomainArtist) -> Unit,
-	onClearSelection: () -> Unit,
-	onSetStarred: (Boolean) -> Unit,
-	onPlayNext: () -> Unit,
-	onAddToQueue: () -> Unit,
+	onSelectArtist: (DomainArtist) -> Unit,
 ) {
 	val totalArtistCount = artists?.itemCount ?: 0
 
@@ -81,7 +73,8 @@ fun ArtistListScreenContent(
 	Box {
 		ArtGrid(
 			modifier = if (!nested)
-				Modifier.fillMaxSize()
+				Modifier
+					.fillMaxSize()
 					.nestedScroll(scrollBehavior.nestedScrollConnection)
 			else Modifier.fillMaxSize(),
 			state = gridState,
@@ -139,61 +132,35 @@ fun ArtistListScreenContent(
 								ArtistListScreenGridItem(
 									modifier = Modifier.animateItem(),
 									artist = artist,
-									selected = artist == selectedArtist,
-									selectedArtistAlbums = selectedArtistAlbums,
-									starred = starred,
-									onSelect = { onUpdateSelection(artist) },
-									onDeselect = { onClearSelection() },
-									onSetStarred = { onSetStarred(it) },
-									onPlayNext = onPlayNext,
-									onAddToQueue = onAddToQueue
+									onLongClick = { onSelectArtist(artist) }
 								)
 							} else {
 								ArtistListScreenListItem(
 									modifier = Modifier.animateItem(),
 									artist = artist,
-									selected = artist == selectedArtist,
-									selectedArtistAlbums = selectedArtistAlbums,
-									starred = starred,
-									onSelect = { onUpdateSelection(artist) },
-									onDeselect = { onClearSelection() },
-									onSetStarred = { onSetStarred(it) },
-									onPlayNext = onPlayNext,
-									onAddToQueue = onAddToQueue
+									onLongClick = { onSelectArtist(artist) }
 								)
 							}
 						}
 						artistOffset += lc.count
 					}
 				} else {
-					items(artists.itemCount, key = { index -> artists.peek(index)?.id ?: index }) { index ->
+					items(
+						artists.itemCount,
+						key = { index -> artists.peek(index)?.id ?: index }) { index ->
 						val artist = artists[index] ?: return@items
 
 						if (selectedViewMode == ListViewMode.Grid) {
 							ArtistListScreenGridItem(
 								modifier = Modifier.animateItem(),
 								artist = artist,
-								selected = artist == selectedArtist,
-								selectedArtistAlbums = selectedArtistAlbums,
-								starred = starred,
-								onSelect = { onUpdateSelection(artist) },
-								onDeselect = { onClearSelection() },
-								onSetStarred = { onSetStarred(it) },
-								onPlayNext = onPlayNext,
-								onAddToQueue = onAddToQueue
+								onLongClick = { onSelectArtist(artist) }
 							)
 						} else {
 							ArtistListScreenListItem(
 								modifier = Modifier.animateItem(),
 								artist = artist,
-								selected = artist == selectedArtist,
-								selectedArtistAlbums = selectedArtistAlbums,
-								starred = starred,
-								onSelect = { onUpdateSelection(artist) },
-								onDeselect = { onClearSelection() },
-								onSetStarred = { onSetStarred(it) },
-								onPlayNext = onPlayNext,
-								onAddToQueue = onAddToQueue
+								onLongClick = { onSelectArtist(artist) }
 							)
 						}
 					}

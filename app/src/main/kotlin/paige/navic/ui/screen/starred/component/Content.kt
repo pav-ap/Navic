@@ -1,35 +1,24 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.starred.component
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,100 +26,66 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.paging.compose.LazyPagingItems
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import paige.navic.R
-import paige.navic.database.entity.DownloadEntity
-import paige.navic.di.LocalNavStack
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.database.entity.QueueSong
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.DomainArtistListType
+import paige.navic.domain.model.DomainPlaylist
 import paige.navic.domain.model.DomainSong
-import paige.navic.domain.model.DomainSongListType
 import paige.navic.domain.model.settings.ListViewMode
 import paige.navic.ui.component.common.ContentUnavailable
-import paige.navic.ui.component.common.SongRow
 import paige.navic.ui.component.layout.ArtCarousel
 import paige.navic.ui.component.layout.ArtCarouselItem
 import paige.navic.ui.component.layout.ArtGridPlaceholder
-import paige.navic.ui.component.sheet.ArtistSheet
-import paige.navic.ui.component.sheet.CollectionSheet
-import paige.navic.ui.navigation.Screen
-import paige.navic.ui.screen.playlist.dialog.PlaylistUpdateDialog
 
 @Composable
 fun StarredScreenContent(
 	innerPadding: PaddingValues,
 	isLoading: Boolean = false,
-	onSetShareId: (String) -> Unit,
-	isOnline: Boolean = false,
+	allStarredSongs: List<QueueSong> = emptyList(),
+	allStarredSongIds: List<String> = emptyList(),
 
 	songs: LazyPagingItems<DomainSong>?,
-	selectedSong: DomainSong?,
-	selectedSongIsStarred: Boolean,
-	selectedSongRating: Int,
-	allDownloads: List<DownloadEntity>,
 	onSelectSong: (DomainSong) -> Unit,
-	onClearSongSelection: () -> Unit,
-	onAddSongStar: () -> Unit,
-	onRemoveSongStar: () -> Unit,
-	onPlaySongNext: (DomainSong) -> Unit,
-	onAddSongToQueue: (DomainSong) -> Unit,
-	onPlaySong: (Int) -> Unit,
-	onSetSongRating: (Int) -> Unit,
-	onDownloadSong: (DomainSong) -> Unit,
-	onCancelDownloadSong: (DomainSong) -> Unit,
-	onDeleteDownloadSong: (DomainSong) -> Unit,
 
 	// albums
 	albums: LazyPagingItems<DomainAlbum>?,
-	selectedAlbum: DomainAlbum?,
-	selectedAlbumIsStarred: Boolean,
-	selectedAlbumRating: Int,
 	onSelectAlbum: (DomainAlbum) -> Unit,
-	onClearAlbumSelection: () -> Unit,
-	onStarSelectedAlbum: (Boolean) -> Unit,
-	onRateSelectedAlbum: (Int) -> Unit,
-	onPlayAlbumNext: () -> Unit,
-	onAddAlbumToQueue: () -> Unit,
+
+	// playlists
+	playlists: LazyPagingItems<DomainPlaylist>? = null,
+	onSelectPlaylist: (DomainPlaylist) -> Unit = {},
 
 	// artists
 	artists: LazyPagingItems<DomainArtist>?,
-	selectedArtist: DomainArtist?,
-	selectedArtistAlbums: List<DomainAlbum>?,
-	selectedArtistIsStarred: Boolean,
 	onSelectArtist: (DomainArtist) -> Unit,
-	onClearArtistSelection: () -> Unit,
-	onStarSelectedArtist: (Boolean) -> Unit,
-	onPlayArtistNext: () -> Unit,
-	onAddArtistToQueue: () -> Unit,
 ) {
-	val gridState = rememberLazyGridState()
 	val backStack = LocalNavStack.current
-
 	val layoutDirection = LocalLayoutDirection.current
-	val downloadsMap = remember(allDownloads) { allDownloads.associateBy { it.songId } }
-
-	var songIdsToAddToPlaylist by rememberSaveable { mutableStateOf<ImmutableList<String>?>(null) }
-
 	val scrollState = rememberScrollState()
+
+	var selectedTab by rememberSaveable { mutableStateOf(StarredFilterTab.ALL) }
 
 	val songCount = songs?.itemCount ?: 0
 	val albumCount = albums?.itemCount ?: 0
+	val playlistCount = playlists?.itemCount ?: 0
 	val artistCount = artists?.itemCount ?: 0
-	val totalCount = songCount + albumCount + artistCount
+	val totalCount = songCount + albumCount + playlistCount + artistCount
 
 	Column(
 		modifier = Modifier
 			.fillMaxSize()
 			.verticalScroll(state = scrollState),
 		verticalArrangement = Arrangement.spacedBy(
-			space = 12.dp,
+			space = 16.dp,
 			alignment = if (totalCount == 0 && !isLoading) Alignment.CenterVertically else Alignment.Top
 		),
 		horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,101 +107,48 @@ fun StarredScreenContent(
 			}
 			return@Column
 		}
+
 		Column(
 			modifier = Modifier
 				.fillMaxWidth()
 				.padding(
-					start = innerPadding.calculateStartPadding(
-						layoutDirection
-					)
-				)
-				.padding(
-					end = innerPadding.calculateEndPadding(
-						layoutDirection
-					)
-				)
-				.padding(
+					start = innerPadding.calculateStartPadding(layoutDirection),
+					end = innerPadding.calculateEndPadding(layoutDirection),
 					bottom = innerPadding.calculateBottomPadding()
-				), horizontalAlignment = Alignment.CenterHorizontally
+				),
+			horizontalAlignment = Alignment.CenterHorizontally,
+			verticalArrangement = Arrangement.spacedBy(16.dp)
 		) {
-			if (songCount > 0 && songs != null) {
-				Row(
-					modifier = Modifier
-						.heightIn(min = 32.dp)
-						.padding(top = 8.dp)
-						.padding(horizontal = 16.dp)
-						.fillMaxWidth(),
-					verticalAlignment = Alignment.CenterVertically,
-					horizontalArrangement = Arrangement.SpaceBetween
-				) {
-					Text(
-						stringResource(R.string.title_songs),
-						style = MaterialTheme.typography.titleMediumEmphasized,
-						fontWeight = FontWeight(600)
-					)
-					Text(
-						stringResource(R.string.action_see_all),
-						style = MaterialTheme.typography.labelLarge,
-						color = MaterialTheme.colorScheme.primary,
-						modifier = Modifier.clickable(onClick = dropUnlessResumed {
-							backStack.add(
-								Screen.SongList(
-									nested = true, listType = DomainSongListType.FrequentlyPlayed
-								)
-							)
-						})
-					)
-				}
-				val rowCount = remember(songCount) {
-					songCount.coerceIn(1, 3)
-				}
-				val gridHeight = remember(rowCount) {
-					when (rowCount) {
-						1 -> 82.dp
-						2 -> 164.dp
-						else -> 246.dp
-					}
-				}
-				LazyHorizontalGrid(
-					rows = GridCells.Fixed(rowCount),
-					state = gridState,
-					flingBehavior = rememberSnapFlingBehavior(lazyGridState = gridState),
-					modifier = Modifier
-						.fillMaxWidth()
-						.height(gridHeight)
-				) {
-					items(songCount) { index ->
-						val song = songs[index] ?: return@items
+			StarredHeaderHero(
+				songCount = songCount,
+				albumCount = albumCount,
+				playlistCount = playlistCount,
+				artistCount = artistCount,
+				allStarredSongs = allStarredSongs,
+				allStarredSongIds = allStarredSongIds
+			)
 
-						val download = downloadsMap[song.id]
-						SongRow(
-							modifier = Modifier.weight(1f),
-							song = song,
-							selected = selectedSong == song,
-							onClick = { onPlaySong(index) },
-							onLongClick = { onSelectSong(song) },
-							onDismissRequest = { onClearSongSelection() },
-							starredState = if (selectedSong == song) selectedSongIsStarred else song.starredAt != null,
-							onAddStar = onAddSongStar,
-							onRemoveStar = onRemoveSongStar,
-							download = download,
-							onDownload = { onDownloadSong(song) },
-							onCancelDownload = { onCancelDownloadSong(song) },
-							onDeleteDownload = { onDeleteDownloadSong(song) },
-							onPlayNext = { onPlaySongNext(song) },
-							onAddToQueue = { onAddSongToQueue(song) },
-							onShare = { onSetShareId(song.id) },
-							isOnline = isOnline,
-							rating = selectedSongRating,
-							onSetRating = { onSetSongRating(it) })
-					}
-				}
+			StarredFilterChips(
+				selectedTab = selectedTab,
+				onSelectTab = { selectedTab = it },
+				songCount = songCount,
+				albumCount = albumCount,
+				playlistCount = playlistCount,
+				artistCount = artistCount
+			)
+
+			if ((selectedTab == StarredFilterTab.ALL || selectedTab == StarredFilterTab.SONGS) && songCount > 0 && songs != null) {
+				StarredTopSongsList(
+					songs = songs,
+					onSongSelected = onSelectSong
+				)
 			}
-			if (albumCount > 0 && albums != null) {
+
+			if ((selectedTab == StarredFilterTab.ALL || selectedTab == StarredFilterTab.ALBUMS) && albumCount > 0 && albums != null) {
 				ArtCarousel(
-					stringResource(R.string.title_albums),
-					albums.itemSnapshotList.items.toImmutableList(),
-					Screen.AlbumList(true, DomainAlbumListType.AlphabeticalByArtist)
+					title = stringResource(R.string.title_albums),
+					items = albums.itemSnapshotList.items.toImmutableList(),
+					destination = Screen.AlbumList(true, DomainAlbumListType.AlphabeticalByArtist)
 				) { album ->
 					ArtCarouselItem(
 						coverArtId = album.coverArtId,
@@ -256,62 +158,53 @@ fun StarredScreenContent(
 						onSelect = { onSelectAlbum(album) },
 						onClick = dropUnlessResumed {
 							backStack.add(Screen.CollectionDetail(album.id))
-						})
-					if (selectedAlbum == album) {
-						CollectionSheet(
-							onDismissRequest = { onClearAlbumSelection() },
-							collection = album,
-							starred = selectedAlbumIsStarred,
-							onShare = { onSetShareId(album.id) },
-							onPlayNext = onPlayAlbumNext,
-							onAddToQueue = onAddAlbumToQueue,
-							onSetStarred = { onStarSelectedAlbum(!selectedAlbumIsStarred) },
-							onAddAllToPlaylist = {
-								songIdsToAddToPlaylist = selectedAlbum.songs.map { it.id }.toImmutableList()
-							},
-							rating = selectedAlbumRating,
-							onSetRating = onRateSelectedAlbum
-						)
-					}
+						}
+					)
 				}
 			}
-			if (artistCount == 0 || artists == null) return@Column
-			ArtCarousel(
-				stringResource(R.string.title_artists),
-				artists.itemSnapshotList.items.toImmutableList(),
-				Screen.ArtistList(true, DomainArtistListType.AlphabeticalByName)
-			) { artist ->
-				ArtCarouselItem(
-					coverArtId = artist.coverArtId,
-					title = artist.name,
-					subtitle = pluralStringResource(
-						R.plurals.count_albums, artist.albumCount, artist.albumCount
-					),
-					contentDescription = null,
-					onSelect = { onSelectArtist(artist) },
-					onClick = dropUnlessResumed {
-						backStack.add(Screen.ArtistDetail(artist.id))
-					})
-				if (selectedArtist == artist) {
-					ArtistSheet(
-						onDismissRequest = onClearArtistSelection,
-						artist = artist,
-						onPlayNext = onPlayArtistNext,
-						onAddToQueue = onAddArtistToQueue,
-						onAddAllToPlaylist = {
-							songIdsToAddToPlaylist =
-								selectedArtistAlbums?.flatMap { album -> album.songs.map { it.id } }.orEmpty()
-									.toImmutableList()
-						},
-						starred = selectedArtistIsStarred,
-						onSetStarred = { onStarSelectedArtist(!selectedArtistIsStarred) })
+
+			if ((selectedTab == StarredFilterTab.ALL || selectedTab == StarredFilterTab.PLAYLISTS) && playlistCount > 0 && playlists != null) {
+				ArtCarousel(
+					title = stringResource(R.string.title_playlists),
+					items = playlists.itemSnapshotList.items.toImmutableList(),
+					destination = Screen.PlaylistList(true)
+				) { playlist ->
+					ArtCarouselItem(
+						coverArtId = playlist.coverArtId,
+						title = playlist.name ?: "[unknown playlist]",
+						subtitle = pluralStringResource(
+							R.plurals.count_songs, playlist.songCount, playlist.songCount
+						),
+						contentDescription = null,
+						onSelect = { onSelectPlaylist(playlist) },
+						onClick = dropUnlessResumed {
+							backStack.add(Screen.CollectionDetail(playlist.id))
+						}
+					)
+				}
+			}
+
+			if ((selectedTab == StarredFilterTab.ALL || selectedTab == StarredFilterTab.ARTISTS) && artistCount > 0 && artists != null) {
+				ArtCarousel(
+					title = stringResource(R.string.title_artists),
+					items = artists.itemSnapshotList.items.toImmutableList(),
+					destination = Screen.ArtistList(true, DomainArtistListType.AlphabeticalByName)
+				) { artist ->
+					ArtCarouselItem(
+						coverArtId = artist.coverArtId,
+						isArtist = true,
+						title = artist.name,
+						subtitle = pluralStringResource(
+							R.plurals.count_albums, artist.albumCount, artist.albumCount
+						),
+						contentDescription = null,
+						onSelect = { onSelectArtist(artist) },
+						onClick = dropUnlessResumed {
+							backStack.add(Screen.ArtistDetail(artist.id))
+						}
+					)
 				}
 			}
 		}
-	}
-
-	songIdsToAddToPlaylist?.let {
-		PlaylistUpdateDialog(
-			songIds = it, onDismissRequest = { songIdsToAddToPlaylist = null })
 	}
 }

@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,6 +8,7 @@ package paige.navic.ui.screen.radio
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -18,7 +19,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.animateFloatingActionButton
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,10 +38,12 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
 import paige.navic.R.string.info_no_radios
+import paige.navic.core.navigation.PersistentViewModelStoreOwner
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.util.withoutTop
 import paige.navic.di.LocalBottomBarScrollManager
-import paige.navic.di.LocalSizeClass
 import paige.navic.domain.model.settings.BottomBarCollapseMode
-import paige.navic.domain.model.settings.BottomBarVisibilityMode
+import paige.navic.domain.model.state.UiState
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Add
 import paige.navic.playback.PlayerRepository
@@ -50,20 +52,14 @@ import paige.navic.ui.component.common.ContentUnavailable
 import paige.navic.ui.component.dialog.DeletionDialog
 import paige.navic.ui.component.dialog.DeletionTarget
 import paige.navic.ui.component.layout.ArtGrid
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.PullToRefreshBox
-import paige.navic.ui.component.layout.RootBottomBar
+import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.RootTopBar
+import paige.navic.ui.component.layout.SmallCardPlaceholder
 import paige.navic.ui.component.sheet.RadioSheet
-import paige.navic.ui.component.snackbar.ErrorSnackBar
-import paige.navic.ui.core.UiState
-import paige.navic.ui.navigation.PersistentViewModelStoreOwner
 import paige.navic.ui.screen.radio.component.RadioListScreenCard
-import paige.navic.ui.screen.radio.component.RadioListScreenCardPlaceholder
 import paige.navic.ui.screen.radio.dialog.RadioCreateDialog
 import paige.navic.ui.screen.radio.dialog.RadioUpdateDialog
 import paige.navic.ui.screen.radio.viewmodel.RadioListViewModel
-import paige.navic.ui.util.withoutTop
 import paige.navic.ui.viewmodel.RootViewModel
 
 @Composable
@@ -125,28 +121,16 @@ fun RadioListScreen(
 				)
 			}
 		},
-		bottomBar = {
-			val sizeClass = LocalSizeClass.current
-			val scrollManager = LocalBottomBarScrollManager.current
-			val preferVisible =
-				preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens
-			if (!nested
-				|| (sizeClass.widthSizeClass < WindowWidthSizeClass.Medium && preferVisible)
-			) {
-				RootBottomBar(scrolled = scrollManager.isTriggered)
-			}
-		}
+		bottomBar = { RootBottomBarSpace() }
 	) { innerPadding ->
-		val isLoading = state is UiState.Loading || lazyPagingItems?.loadState?.refresh is LoadState.Loading
+		val isLoading =
+			state is UiState.Loading || lazyPagingItems?.loadState?.refresh is LoadState.Loading
 		val itemCount = lazyPagingItems?.itemCount ?: 0
 
-		PullToRefreshBox(
+		Box(
 			modifier = Modifier
 				.padding(top = innerPadding.calculateTopPadding())
-				.background(MaterialTheme.colorScheme.surface),
-			finished = !isLoading,
-			onRefresh = { viewModel.refreshRadios(true) },
-			key = state
+				.background(MaterialTheme.colorScheme.surface)
 		) {
 			ArtGrid(
 				modifier = if (!nested)
@@ -172,7 +156,7 @@ fun RadioListScreen(
 					}
 				} else if (isLoading) {
 					items(10) {
-						RadioListScreenCardPlaceholder()
+						SmallCardPlaceholder()
 					}
 				} else {
 					item(span = { GridItemSpan(maxLineSpan) }) {
@@ -184,11 +168,6 @@ fun RadioListScreen(
 			}
 		}
 	}
-
-	ErrorSnackBar(
-		error = (state as? UiState.Error)?.error,
-		onClearError = { viewModel.clearError() }
-	)
 
 	if (createDialogShown) {
 		RadioCreateDialog(

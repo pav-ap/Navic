@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -12,22 +12,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import paige.navic.core.common.util.Logger
 import paige.navic.database.dao.AlbumDao
 import paige.navic.database.dao.ArtistDao
+import paige.navic.database.entity.toQueueSong
 import paige.navic.database.mapper.toDomainModel
 import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.DomainSong
+import paige.navic.domain.model.state.UiState
 import paige.navic.domain.repository.AlbumRepository
 import paige.navic.domain.repository.ArtistRepository
 import paige.navic.domain.repository.DbRepository
 import paige.navic.domain.repository.SongRepository
 import paige.navic.playback.PlayerRepository
-import paige.navic.ui.core.UiState
-import paige.navic.util.Logger
 
 @Immutable
 data class ArtistState(
@@ -54,25 +56,8 @@ class ArtistDetailViewModel(
 	val starred: StateFlow<Boolean>
 		field = MutableStateFlow(false)
 
-	val selectedSong: StateFlow<DomainSong?>
-		field = MutableStateFlow(null)
-
-	val selectedSongIsStarred: StateFlow<Boolean>
-		field = MutableStateFlow(false)
-
-	val selectedSongRating: StateFlow<Int>
-		field = MutableStateFlow(0)
-
-	val selectedAlbum: StateFlow<DomainAlbum?>
-		field = MutableStateFlow(null)
-
-	val selectedAlbumIsStarred: StateFlow<Boolean>
-		field = MutableStateFlow(false)
-
-	val selectedAlbumRating: StateFlow<Int>
-		field = MutableStateFlow(0)
-
-	val isReachable = reachability.isReachable
+	private val _isFetchingMetadata = MutableStateFlow(false)
+	val isFetchingMetadata: StateFlow<Boolean> = _isFetchingMetadata.asStateFlow()
 
 	val scrollState = ScrollState(initial = 0)
 
@@ -105,7 +90,8 @@ class ArtistDetailViewModel(
 					excludedAlbumIds = mainAlbumIds
 				)
 
-				val allArtistSongs = (albumsWithSongs.flatMap { it.songs }.map { it.toDomainModel() } + appearsOnSongs)
+				val allArtistSongs = (albumsWithSongs.flatMap { it.songs }
+					.map { it.toDomainModel() } + appearsOnSongs)
 					.distinctBy { it.id }
 
 				val domainSongs = allArtistSongs
@@ -128,95 +114,52 @@ class ArtistDetailViewModel(
 					)
 				)
 
-				repository.fetchArtistMetadata(artistId)
-					.onSuccess { updatedArtist ->
-						val currentState = (artistState.value as? UiState.Success)?.data
-						if (currentState != null) {
+				_isFetchingMetadata.value = true
+				try {
+					repository.fetchArtistMetadata(artistId)
+						.onSuccess { updatedArtist ->
+							val currentState = (artistState.value as? UiState.Success)?.data
+							if (currentState != null) {
 
-							val updatedSimilarArtists =
-								updatedArtist.similarArtistIds.mapNotNull { id ->
-									artistDao.getArtistById(id)?.toDomainModel()
-								}
+								val updatedSimilarArtists =
+									updatedArtist.similarArtistIds.mapNotNull { id ->
+										artistDao.getArtistById(id)?.toDomainModel()
+									}
 
-							artistState.value = UiState.Success(
-								currentState.copy(
-									artist = updatedArtist,
-									similarArtists = updatedSimilarArtists
+								artistState.value = UiState.Success(
+									currentState.copy(
+										artist = updatedArtist,
+										similarArtists = updatedSimilarArtists
+									)
 								)
-							)
+							}
 						}
-					}
-					.onFailure { error ->
-						Logger.e("ArtistDetailViewModel", "Failed to fetch artist metadata", error)
-					}
+						.onFailure { error ->
+							Logger.e("ArtistDetailViewModel", "Failed to fetch artist metadata", error)
+						}
+				} finally {
+					_isFetchingMetadata.value = false
+				}
 			} catch (e: Exception) {
 				artistState.value = UiState.Error(e)
 			}
 		}
 	}
 
-	fun selectSong(song: DomainSong) {
+	fun starSong(songId: String, starred: Boolean) {
 		viewModelScope.launch {
-			selectedSong.value = song
-			selectedSongIsStarred.value = songRepository.isSongStarred(song.id)
-			selectedSongRating.value = songRepository.getSongRating(song.id)
-		}
-	}
-
-	fun clearSelection() {
-		selectedSong.value = null
-	}
-
-	fun selectAlbum(album: DomainAlbum) {
-		viewModelScope.launch {
-			selectedAlbum.value = album
-			selectedAlbumIsStarred.value = albumRepository.isAlbumStarred(album.id)
-			selectedAlbumRating.value = albumRepository.getAlbumRating(album.id)
-		}
-	}
-
-	fun rateSelectedAlbum(rating: Int) {
-		viewModelScope.launch {
-			val selection = selectedAlbum.value ?: return@launch
 			runCatching {
-				selectedAlbumRating.value = rating
-				albumRepository.rateAlbum(selection.id, rating)
-			}
-		}
-	}
-
-	fun clearAlbumSelection() {
-		selectedAlbum.value = null
-	}
-
-	fun starSelectedSong() {
-		viewModelScope.launch {
-			val selection = selectedSong.value ?: return@launch
-			runCatching {
-				selectedSongIsStarred.value = true
-				songRepository.starSong(selection.id)
+				if (starred) songRepository.starSong(songId) else songRepository.unstarSong(songId)
 				loadArtistData()
 			}
 		}
 	}
 
-	fun unstarSelectedSong() {
+	fun rateSong(songId: String, rating: Int) {
 		viewModelScope.launch {
-			val selection = selectedSong.value ?: return@launch
 			runCatching {
-				selectedSongIsStarred.value = false
-				songRepository.unstarSong(selection.id)
+				songRepository.rateSong(songId, rating)
 				loadArtistData()
-			}
-		}
-	}
-
-	fun rateSelectedSong(rating: Int) {
-		viewModelScope.launch {
-			val selection = selectedSong.value ?: return@launch
-			runCatching {
-				selectedSongRating.value = rating
-				songRepository.rateSong(selection.id, rating)
 			}
 		}
 	}
@@ -235,16 +178,24 @@ class ArtistDetailViewModel(
 		}
 	}
 
-	fun starAlbum(starred: Boolean) {
+	fun starAlbum(albumId: String, starred: Boolean) {
 		viewModelScope.launch {
-			val selection = selectedAlbum.value ?: return@launch
 			runCatching {
 				if (starred) {
-					albumRepository.starAlbum(selection.id)
+					albumRepository.starAlbum(albumId)
 				} else {
-					albumRepository.unstarAlbum(selection.id)
+					albumRepository.unstarAlbum(albumId)
 				}
-				selectedAlbumIsStarred.value = starred
+				loadArtistData()
+			}
+		}
+	}
+
+	fun rateAlbum(albumId: String, rating: Int) {
+		viewModelScope.launch {
+			runCatching {
+				albumRepository.rateAlbum(albumId, rating)
+				loadArtistData()
 			}
 		}
 	}
@@ -255,7 +206,7 @@ class ArtistDetailViewModel(
 			?: return
 
 		if (songs.isEmpty()) return
-		player.playNow(songs)
+		player.playNow(songs.map { it.toQueueSong() })
 	}
 
 	fun playArtistAlbumsShuffled(player: PlayerRepository) {
@@ -264,7 +215,34 @@ class ArtistDetailViewModel(
 			?: return
 
 		if (songs.isEmpty()) return
-		player.playNow(songs.shuffled())
+		player.playNow(songs.shuffled().map { it.toQueueSong() })
 	}
 
+	fun refreshArtistMetadata() {
+		viewModelScope.launch {
+			_isFetchingMetadata.value = true
+			try {
+				repository.fetchArtistMetadata(artistId, force = true)
+					.onSuccess { updatedArtist ->
+						val currentState = (artistState.value as? UiState.Success)?.data
+						if (currentState != null) {
+							val updatedSimilarArtists = updatedArtist.similarArtistIds.mapNotNull { id ->
+								artistDao.getArtistById(id)?.toDomainModel()
+							}
+							artistState.value = UiState.Success(
+								currentState.copy(
+									artist = updatedArtist,
+									similarArtists = updatedSimilarArtists
+								)
+							)
+						}
+					}
+					.onFailure { error ->
+						Logger.e("ArtistDetailViewModel", "Failed to refresh artist metadata", error)
+					}
+			} finally {
+				_isFetchingMetadata.value = false
+			}
+		}
+	}
 }

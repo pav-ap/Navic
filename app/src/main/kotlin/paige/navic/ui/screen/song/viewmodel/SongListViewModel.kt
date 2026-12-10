@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,18 +8,22 @@ package paige.navic.ui.screen.song.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import paige.navic.preferences.PreferenceManager
-import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
+import kotlinx.coroutines.withContext
+import paige.navic.database.entity.QueueSong
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.SessionState
+import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.DomainFilter
 import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongListType
 import paige.navic.domain.model.toBitmask
 import paige.navic.domain.model.toDomainFilters
 import paige.navic.domain.repository.SongRepository
+import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.viewmodel.SelectableViewModel
+import kotlin.random.Random
 
 
 class SongListViewModel(
@@ -28,8 +32,8 @@ class SongListViewModel(
 	private val repository: SongRepository,
 	private val sessionManager: SessionManager,
 	private val preferenceManager: PreferenceManager,
-	reachability: ReachabilityFlow
-) : SelectableViewModel<DomainSong>() {
+	snackBarManager: SnackBarManager
+) : SelectableViewModel<DomainSong>(snackBarManager) {
 
 	val selectedSorting = MutableStateFlow(initialListType ?: preferenceManager.songSortType)
 
@@ -39,39 +43,63 @@ class SongListViewModel(
 		initialFilters ?: preferenceManager.songFilters.toDomainFilters()
 	)
 
-	val isReachable = reachability.isReachable
+	private var shuffleSeed = Random.nextInt()
 
 	init {
 		launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshSongs(false) }
+			sessionManager.sessionState.collect {
+				if (it is SessionState.Authenticated) refreshSongs(
+					false
+				)
+			}
 		}
 	}
 
 	fun refreshSongs(fullRefresh: Boolean) = launch {
+		if (selectedSorting.value == DomainSongListType.Random) {
+			shuffleSeed = Random.nextInt()
+		}
 		items = repository.getSongs(
 			fullRefresh,
 			selectedSorting.value,
 			selectedReversed.value,
-			selectedFilters.value
+			selectedFilters.value,
+			shuffleSeed
 		).cachedIn(viewModelScope)
 	}
 
-	fun starSong(isStarred: Boolean) {
+	suspend fun getQueueSongsForPlayback(): List<QueueSong> = withContext(Dispatchers.IO) {
+		repository.getQueueSongsForList(
+			selectedSorting.value,
+			selectedReversed.value,
+			selectedFilters.value,
+			shuffleSeed
+		)
+	}
+
+	suspend fun getPlaybackSeed(shuffle: Boolean): QueueSong? = withContext(Dispatchers.IO) {
+		repository.getPlaybackSeed(
+			selectedSorting.value,
+			selectedReversed.value,
+			selectedFilters.value,
+			shuffle
+		)
+	}
+
+	fun starSong(songId: String, isStarred: Boolean) {
 		launch {
-			val selection = selected ?: return@launch
 			if (isStarred) {
-				repository.starSong(selection.id)
+				repository.starSong(songId)
 			} else {
-				repository.unstarSong(selection.id)
+				repository.unstarSong(songId)
 			}
 			refreshSongs(false)
 		}
 	}
 
-	fun rateSelectedSong(rating: Int) {
+	fun rateSong(songId: String, rating: Int) {
 		launch {
-			val selection = selected ?: return@launch
-			repository.rateSong(selection.id, rating)
+			repository.rateSong(songId, rating)
 		}
 	}
 

@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -13,29 +13,25 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import paige.navic.core.common.util.Logger
 import paige.navic.discord.uploader.FreeImageHostUploader
 import paige.navic.discord.uploader.ImgBbUploader
 import paige.navic.discord.uploader.catbox.CatboxUploader
 import paige.navic.discord.uploader.catbox.LitterboxUploader
-import paige.navic.preferences.PreferenceManager
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.model.settings.CoverArtHost
-import paige.navic.util.Logger
-import paige.navic.util.network.NavicDnsResolver
-import paige.navic.util.network.createHttpClient
+import paige.navic.preferences.PreferenceManager
+import paige.navic.util.network.buildKtorClient
 import kotlin.time.Duration.Companion.seconds
 
 class CoverArtUploadManager(
 	private val sessionManager: SessionManager,
 	private val preferenceManager: PreferenceManager,
 	private val settings: Settings,
-	dnsResolver: NavicDnsResolver
+	okHttpClient: OkHttpClient
 ) {
-	private val client = createHttpClient(
-		trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
-		proxyUrl = preferenceManager.proxyUrl,
-		dnsResolver = dnsResolver
-	)
+	private val client = buildKtorClient(okHttpClient)
 	private val mutex = Mutex()
 	private val json = Json { ignoreUnknownKeys = true }
 
@@ -61,7 +57,7 @@ class CoverArtUploadManager(
 
 			val uploader = uploaderFor(host) ?: continue
 			val url = try {
-				val bytes = sessionManager.api.getCoverArt(coverArtId, size = "512")
+				val bytes = sessionManager.provider.getCoverArt(coverArtId, size = "512")
 				val image = bytes.toCoverArtImage()
 					?: error("cover art is not an image")
 				withTimeoutOrNull(15.seconds) { uploader.upload(image) }

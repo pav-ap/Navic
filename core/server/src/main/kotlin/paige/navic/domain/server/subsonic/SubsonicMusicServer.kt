@@ -1,11 +1,15 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.server.subsonic
 
+import androidx.media3.common.Player
+import dev.zt64.subsonic.api.model.Album
+import dev.zt64.subsonic.api.model.Artists
+import dev.zt64.subsonic.api.model.Genre
 import dev.zt64.subsonic.api.model.MediaType
 import dev.zt64.subsonic.api.model.PlaybackState
 import dev.zt64.subsonic.api.model.SubsonicErrorCode
@@ -13,7 +17,11 @@ import dev.zt64.subsonic.api.model.SubsonicException
 import dev.zt64.subsonic.api.model.SubsonicResponse
 import dev.zt64.subsonic.client.SubsonicClient
 import io.ktor.http.ContentType
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import paige.navic.core.jsontape.TapeJson
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumInfo
 import paige.navic.domain.model.DomainAlbumListType
@@ -32,27 +40,31 @@ import paige.navic.domain.model.ServerLyrics
 import paige.navic.domain.server.ChatServer
 import paige.navic.domain.server.InvalidCredentialsException
 import paige.navic.domain.server.MusicServer
+import paige.navic.domain.server.PlaybackStream
 import paige.navic.domain.server.RadioServer
+import paige.navic.domain.server.ScrobbleProvider
 import paige.navic.domain.server.ServerException
-import paige.navic.domain.server.ServerExtension
+import paige.navic.domain.server.ServerFeature
 import paige.navic.domain.server.ServerInfo
-import paige.navic.domain.server.ServerStatus
+import paige.navic.domain.server.ServerType
 import paige.navic.domain.server.ShareServer
 import paige.navic.domain.server.subsonic.mapper.toApi
 import paige.navic.domain.server.subsonic.mapper.toDomainModel
 import kotlin.time.Clock
 import kotlin.time.Instant
+import dev.zt64.subsonic.api.model.Playlist as ApiPlaylist
 
 class SubsonicMusicServer(
 	private val client: SubsonicClient,
-	private val username: String?
-) : MusicServer, ChatServer, ShareServer, RadioServer {
+	private val username: String?,
+	private val tape: TapeJson? = null
+) : MusicServer, ScrobbleProvider, ChatServer, ShareServer, RadioServer {
 	private companion object {
 		val SEMVER_REGEX = Regex("""^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)""")
 		const val ID3_SUPPORT = "v1.8.0"
 	}
 
-	private var extensions: Set<ServerExtension>? = null
+	private var features: Set<ServerFeature>? = null
 
 	private data class SemanticVersioning(
 		val major: Int = 0,
@@ -89,14 +101,8 @@ class SubsonicMusicServer(
 
 	private suspend fun supportsID3() = isEqualOrAboveSubsonicVersion(ID3_SUPPORT)
 
-	override suspend fun ping(): ServerStatus {
-		val response = call { client.ping() }
-		return ServerStatus(
-			serverVersion = response.serverVersion,
-			version = response.version,
-			type = response.type,
-			isOpenSubsonic = response.openSubsonic
-		)
+	override suspend fun ping() {
+		call { client.ping() }
 	}
 
 	override suspend fun serverInfo(): ServerInfo {
@@ -109,27 +115,38 @@ class SubsonicMusicServer(
 			emptyList()
 		}
 
-		return ServerInfo(
-			extensions = buildSet {
-				subsonicExtensions
-					.map { it.name to it.versions }
-					.mapNotNull { (name, version) ->
-						when (name) {
-							"transcoding" if version.contains(1) -> ServerExtension.OPENSUBSONIC_TRANSCODE_DECISION
-							"transcodeOffset" if version.contains(1) -> ServerExtension.OPENSUBSONIC_TRANSCODE_OFFSET
-							"playbackReport" if version.contains(1) -> ServerExtension.OPENSUBSONIC_PLAYBACK_REPORT
-							else -> null
-						}
-					}.forEach(::add)
+		val supportsChat = runCatching { client.getChatMessages() }.isSuccess
+		val detectedFeatures = buildSet {
+			subsonicExtensions
+				.map { it.name to it.versions }
+				.mapNotNull { (name, version) ->
+					when (name) {
+						"transcoding" if version.contains(1) -> ServerFeature.TRANSCODE_DECISION
+						"transcodeOffset" if version.contains(1) -> ServerFeature.TRANSCODE_OFFSET
+						"playbackReport" if version.contains(1) -> ServerFeature.PLAYBACK_REPORT
+						else -> null
+					}
+				}.forEach(::add)
 
-				if (runCatching { client.getChatMessages() }.isSuccess) {
-					add(ServerExtension.SUBSONIC_CHAT)
-				}
+			if (supportsChat) {
+				add(ServerFeature.CHAT)
+			}
+		}
+		features = detectedFeatures
+
+		return ServerInfo(
+			type = when {
+				response.type.equals("navidrome", ignoreCase = true) -> ServerType.NAVIDROME
+				response.type.equals("jellyfin", ignoreCase = true) -> ServerType.JELLYFIN
+				else -> ServerType.SUBSONIC
 			},
-			serverVersion = response.serverVersion,
 			version = response.version,
-			type = response.type,
-			isOpenSubsonic = response.openSubsonic
+			features = detectedFeatures,
+			details = buildMap {
+				put("OpenSubsonic", response.openSubsonic.toString())
+				response.serverVersion?.let { put("Server version", it) }
+				response.type?.let { put("Reported type", it) }
+			}
 		)
 	}
 
@@ -148,25 +165,57 @@ class SubsonicMusicServer(
 		type: DomainAlbumListType,
 		size: Int,
 		offset: Int
-	): List<DomainAlbum> = call {
-		if (supportsID3()) {
-			client.getAlbumsID3(type.toApi(), size, offset)
-		} else {
-			client.getAlbums(type.toApi(), size, offset)
-		}
-	}.map { it.toDomainModel() }
+	): List<DomainAlbum> {
+		val useID3 = supportsID3()
+		val typeParam = type.toApi().value
+		val endpoint = if (useID3) "getAlbumList2" else "getAlbumList"
+		val path = if (useID3) "albumList2" else "albumList"
 
-	override suspend fun getAlbum(id: String): DomainAlbum =
-		call { client.getAlbum(id) }.toDomainModel(includeSongs = true)
+		// only the plain alphabetical listing, the other types need extra params that the client
+		// already adds and duplicating them here would be a second place to get them wrong
+		if (type == DomainAlbumListType.AlphabeticalByName) {
+			tapeDecode(path, ListSerializer(Album.serializer())) {
+				client.rawBytes(
+					endpoint,
+					"type" to typeParam,
+					"size" to size.toString(),
+					"offset" to offset.toString()
+				)
+			}?.let { albums -> return albums.map { it.toDomainModel() } }
+		}
+
+		return call {
+			if (useID3) {
+				client.getAlbumsID3(type.toApi(), size, offset)
+			} else {
+				client.getAlbums(type.toApi(), size, offset)
+			}
+		}.map { it.toDomainModel() }
+	}
+
+	override suspend fun getAlbum(id: String): DomainAlbum {
+		tapeDecode("album", Album.serializer()) {
+			client.rawBytes("getAlbum", "id" to id)
+		}?.let { return it.toDomainModel(includeSongs = true) }
+
+		return call { client.getAlbum(id) }.toDomainModel(includeSongs = true)
+	}
 
 	override suspend fun getSong(id: String): DomainSong =
 		call { client.getSong(id) }.toDomainModel()
 
-	override suspend fun getArtists(): List<DomainArtist> =
-		call { client.getArtists() }
+	override suspend fun getArtists(): List<DomainArtist> {
+		tapeDecode("artists", Artists.serializer()) {
+			client.rawBytes("getArtists")
+		}?.let { artists ->
+			return artists.index.flatMap { index -> index.artists }.map { it.toDomainModel() }
+		}
+
+		return call { client.getArtists() }
 			.index
 			.flatMap { index -> index.artists }
 			.map { it.toDomainModel() }
+	}
 
 	override suspend fun getArtistInfo(id: String): DomainArtistInfo =
 		call { client.getArtistInfo(id) }.toDomainModel()
@@ -179,14 +228,29 @@ class SubsonicMusicServer(
 		}
 	}.toDomainModel()
 
-	override suspend fun getGenres(): List<DomainGenre> =
-		call { client.getGenres() }.map { it.toDomainModel() }
+	override suspend fun getGenres(): List<DomainGenre> {
+		tapeDecode("genres", ListSerializer(Genre.serializer())) {
+			client.rawBytes("getGenres")
+		}?.let { genres -> return genres.map { it.toDomainModel() } }
 
-	override suspend fun getPlaylists(): List<DomainPlaylist> =
-		call { client.getPlaylists() }.map { it.toDomainModel() }
+		return call { client.getGenres() }.map { it.toDomainModel() }
+	}
 
-	override suspend fun getPlaylist(id: String): DomainPlaylist =
-		call { client.getPlaylist(id) }.toDomainModel(includeSongs = true)
+	override suspend fun getPlaylists(): List<DomainPlaylist> {
+		tapeDecode("playlists", ListSerializer(ApiPlaylist.serializer())) {
+			client.rawBytes("getPlaylists")
+		}?.let { playlists -> return playlists.map { it.toDomainModel() } }
+
+		return call { client.getPlaylists() }.map { it.toDomainModel() }
+	}
+
+	override suspend fun getPlaylist(id: String): DomainPlaylist {
+		tapeDecode("playlist", ApiPlaylist.serializer()) {
+			client.rawBytes("getPlaylist", "id" to id)
+		}?.let { return it.toDomainModel(includeSongs = true) }
+
+		return call { client.getPlaylist(id) }.toDomainModel(includeSongs = true)
+	}
 
 	override suspend fun getSimilarSongs(id: String, count: Int): List<DomainSong> =
 		call {
@@ -234,6 +298,10 @@ class SubsonicMusicServer(
 		id: String,
 		positionMs: Long,
 		state: DomainPlaybackState,
+		isDeviceMuted: Boolean,
+		deviceVolume: Int,
+		@Player.RepeatMode repeatMode: Int,
+		shuffleModeEnabled: Boolean,
 		playbackRate: Float
 	) {
 		val apiState = when (state) {
@@ -280,21 +348,28 @@ class SubsonicMusicServer(
 		call { client.deletePlaylist(id) }
 	}
 
-	override suspend fun getPlaybackStreamUrl(
+	override suspend fun getPlaybackStream(
 		id: String,
 		bitrateKbps: Int,
 		format: String?,
 		skipTranscodeDecisions: Boolean
-	): String {
+	): PlaybackStream {
 		val directUrl = client.getStreamUrl(
 			id,
 			maxBitRate = bitrateKbps,
 			format
 		)
-		val supportedExtensions = extensions ?: serverInfo().extensions
-		if (ServerExtension.OPENSUBSONIC_TRANSCODE_DECISION !in supportedExtensions
-			|| skipTranscodeDecisions
-		) return directUrl
+		val requestedTranscode = bitrateKbps > 0 || format != null
+		// only worth asking the server when we actually asked for a transcode, this
+		// mirrors the condition NavicMediaSourceFactory uses to pick its seeking strategy
+		if (skipTranscodeDecisions || !requestedTranscode) {
+			return PlaybackStream(directUrl, isTranscode = requestedTranscode)
+		}
+
+		val supportedFeatures = features ?: serverInfo().features
+		if (ServerFeature.TRANSCODE_DECISION !in supportedFeatures) {
+			return PlaybackStream(directUrl, isTranscode = true)
+		}
 
 		val decision = call {
 			client.getTranscodeDecision(
@@ -306,17 +381,20 @@ class SubsonicMusicServer(
 		val shouldTranscode = !decision.canDirectPlay &&
 			decision.canTranscode &&
 			decision.transcodeParams != null
-		if (shouldTranscode) {
-			call {
+		return if (shouldTranscode) {
+			PlaybackStream(
 				client.getTranscodeStreamUrl(
 					id,
 					MediaType.SONG,
 					0,
 					decision.transcodeParams!!
-				)
-			}
+				),
+				isTranscode = true
+			)
+		} else {
+			// the requested quality params still make /rest/stream transcode
+			PlaybackStream(directUrl, isTranscode = true)
 		}
-		return directUrl
 	}
 
 	override fun getCoverArtUrl(id: String, size: String?): String =
@@ -407,6 +485,21 @@ class SubsonicMusicServer(
 		block()
 	} catch (e: SubsonicException) {
 		throw e.toServerException()
+	}
+
+	private inline fun <T> tapeDecode(
+		path: String,
+		deserializer: DeserializationStrategy<T>,
+		request: () -> ByteArray
+	): T? {
+		val tape = tape ?: return null
+		val body = request()
+
+		return try {
+			tape.decodeAtPath(deserializer, body, "subsonic-response.$path")
+		} catch (_: SerializationException) {
+			null
+		}
 	}
 
 	private fun SubsonicException.toServerException(): ServerException =

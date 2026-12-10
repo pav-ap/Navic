@@ -1,12 +1,14 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.work
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 import android.os.Build
 import androidx.work.CoroutineWorker
@@ -14,28 +16,34 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import paige.navic.R
+import paige.navic.core.common.util.Logger
+import paige.navic.core.common.util.toFileSize
 import paige.navic.database.dao.DownloadDao
 import paige.navic.database.entity.DownloadEntity
 import paige.navic.database.entity.DownloadStatus
+import paige.navic.domain.download.DownloadCancelReceiver
 import paige.navic.domain.download.DownloadCancelledException
 import paige.navic.domain.download.DownloadProcessor
+import paige.navic.domain.download.DownloadProgress
 import paige.navic.domain.manager.runtime.NotificationIds
 import paige.navic.domain.manager.runtime.NotificationManager
-import paige.navic.util.Logger
 
 class DownloadWorker(
 	context: Context,
 	params: WorkerParameters,
 	private val downloadProcessor: DownloadProcessor,
 	private val downloadDao: DownloadDao,
-	private val notificationManager: NotificationManager
+	private val notificationManager: NotificationManager,
+	private val downloadProgress: DownloadProgress
 ) : CoroutineWorker(context, params) {
 	private val concurrency = 4
 	private val progressMutex = Mutex()
@@ -150,7 +158,21 @@ class DownloadWorker(
 				}
 			}
 
-			workers.joinAll()
+			// keep the notification showing what's actually downloading right now
+			val ticker = launch {
+				while (true) {
+					delay(2000)
+					progressMutex.withLock {
+						updateForeground(completed, total)
+					}
+				}
+			}
+
+			try {
+				workers.joinAll()
+			} finally {
+				ticker.cancelAndJoin()
+			}
 		}
 
 		return completed to failed
@@ -159,33 +181,78 @@ class DownloadWorker(
 	private suspend fun updateForeground(completed: Int, total: Int) {
 		if (total <= 0) return
 
-		val progress = completed.toFloat() / total.toFloat()
-
 		setProgress(
 			workDataOf(
 				WorkKeys.COMPLETED to completed,
 				WorkKeys.TOTAL to total,
-				WorkKeys.PROGRESS to progress
+				WorkKeys.PROGRESS to batchProgress(completed, total)
 			)
 		)
 		setForeground(createForegroundInfo(completed, total))
 	}
 
-	private fun createForegroundInfo(completed: Int, total: Int): ForegroundInfo {
-		val progress = if (total <= 0) 0f else completed.toFloat() / total.toFloat()
-		val message = if (total <= 0) {
-			applicationContext.getString(R.string.info_status_downloading)
-		} else {
-			"$completed / $total"
-		}
+	private fun batchProgress(completed: Int, total: Int): Float {
+		if (total <= 0) return 0f
 
-		val title = applicationContext.getString(R.string.info_status_downloading)
+		// include the in-flight tracks so the bar moves between completed songs
+		val inFlight = downloadProgress.progress.value.values
+			.sumOf { (it.percent ?: 0f).toDouble() }
+
+		return ((completed + inFlight) / total).toFloat().coerceIn(0f, 1f)
+	}
+
+	private fun createForegroundInfo(completed: Int, total: Int): ForegroundInfo {
+		val progress = batchProgress(completed, total)
+		val active = downloadProgress.progress.value.values.toList()
+		val title = if (total > 0) {
+			val songs = applicationContext.resources.getQuantityString(
+				R.plurals.count_songs,
+				total,
+				total
+			)
+			applicationContext.getString(R.string.title_downloading_songs, songs)
+		} else {
+			applicationContext.getString(R.string.info_status_downloading)
+		}
+		val message = when {
+			active.isNotEmpty() -> active.first().label
+			total <= 0 -> title
+			else -> "$completed / $total"
+		}
+		val bigText = buildString {
+			append("$completed / $total")
+			active.take(3).forEach { song ->
+				append('\n').append(song.label)
+				val total = song.totalBytes
+				if (total != null) {
+					append(" · ")
+					if (song.bytes > 0) {
+						append(song.bytes.toFileSize()).append(" / ")
+					}
+					// the total is a server side estimate for transcodes
+					if (song.estimated) append('~')
+					append(total.toFileSize())
+				} else if (song.bytes > 0) {
+					append(" · ").append(song.bytes.toFileSize())
+				}
+			}
+		}
+		val cancelIntent = PendingIntent.getBroadcast(
+			applicationContext,
+			0,
+			Intent(applicationContext, DownloadCancelReceiver::class.java)
+				.setAction(DownloadCancelReceiver.ACTION_CANCEL_DOWNLOADS),
+			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+		)
+
 		val notification = notificationManager.createProgressNotification(
 			id = NotificationIds.DOWNLOAD_LIBRARY,
-			title = "$title (${(progress * 100).toInt()}%)",
+			title = if (progress > 0f) "$title (${(progress * 100).toInt()}%)" else title,
 			message = message,
 			progress = progress,
-			indeterminate = total <= 0
+			indeterminate = total <= 0,
+			bigText = bigText,
+			cancelIntent = cancelIntent
 		)
 
 		return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

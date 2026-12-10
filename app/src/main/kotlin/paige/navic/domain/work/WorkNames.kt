@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -12,10 +12,12 @@ object WorkNames {
 	const val LIBRARY_SYNC_PERIODIC = "library_sync_periodic"
 	const val LIBRARY_SYNC_MANUAL = "library_sync_manual"
 	const val SYNC_ACTIONS = "sync_actions"
+	const val ARTIST_METADATA = "artist_metadata"
 
 	const val DOWNLOAD_TAG = "download"
 	const val SYNC_TAG = "sync"
 	const val SYNC_ACTION_TAG = "sync_action"
+	const val METADATA_TAG = "metadata"
 }
 
 object WorkKeys {
@@ -27,4 +29,8 @@ object WorkKeys {
 	const val MESSAGE = "message"
 	const val COMPLETED = "completed"
 	const val TOTAL = "total"
+	const val ENTITY = "entity"
+	const val AMOUNT = "amount"
+
+	const val ERROR = "error"
 }

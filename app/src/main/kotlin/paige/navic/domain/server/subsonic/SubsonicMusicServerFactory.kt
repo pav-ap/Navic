@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -11,43 +11,58 @@ import dev.zt64.subsonic.client.SubsonicClient
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
-import paige.navic.preferences.PreferenceManager
+import okhttp3.OkHttpClient
+import paige.navic.core.jsontape.TapeJson
+import paige.navic.domain.server.AuthorizationData
 import paige.navic.domain.server.MusicServer
-import paige.navic.domain.server.MusicServerFactory
-import paige.navic.domain.server.ServerCredentials
-import paige.navic.util.network.NavicDnsResolver
+import paige.navic.domain.server.RemoteMusicServerFactory
+import paige.navic.domain.server.ServerType
+import paige.navic.domain.server.UserCredentials
+import paige.navic.preferences.AccountSettings
 import paige.navic.util.network.buildKtorEngine
-import paige.navic.util.network.createOkHttpClient
-import paige.navic.util.network.getProxyUrlOrNull
 
 open class SubsonicMusicServerFactory(
-	private val preferenceManager: PreferenceManager,
-	private val dnsResolver: NavicDnsResolver
-) : MusicServerFactory {
-	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
-		val auth = when (credentials) {
-			is ServerCredentials.Token -> SubsonicAuth.Token(
-				username = credentials.username,
-				password = credentials.password
+	private val accountSettings: AccountSettings,
+	private val okHttpClient: OkHttpClient
+) : RemoteMusicServerFactory {
+	protected val tape: TapeJson? by lazy { TapeJson.open() }
+
+	override fun create(baseUrl: String, authorization: AuthorizationData): MusicServer {
+		val auth = when (authorization) {
+			is AuthorizationData.SubsonicUsername -> SubsonicAuth.Token(
+				username = authorization.username,
+				password = authorization.password
 			)
 
-			is ServerCredentials.ApiKey -> SubsonicAuth.Key(apiKey = credentials.apiKey)
+			is AuthorizationData.SubsonicToken -> SubsonicAuth.Token(
+				username = authorization.username,
+				token = authorization.token,
+				salt = authorization.salt
+			)
+
+			is AuthorizationData.SubsonicApiKey -> SubsonicAuth.Key(apiKey = authorization.apiKey)
 			else -> SubsonicAuth.None
 		}
 
 		return SubsonicMusicServer(
 			client = createClient(baseUrl, auth),
-			username = (credentials as? ServerCredentials.Token)?.username
+			username = (authorization as? AuthorizationData.SubsonicUsername)?.username
+				?: (authorization as? AuthorizationData.SubsonicToken)?.username,
+			tape = tape
 		)
 	}
 
-	override suspend fun supportsApiKeyAuthentication(baseUrl: String): Boolean {
-		val client = createClient(baseUrl, SubsonicAuth.None)
-		return client.use { client ->
-			client.getOpenSubsonicExtensions().any { extension ->
-				extension.name == "apiKeyAuthentication" && extension.versions.contains(1)
-			}
-		}
+	override suspend fun authenticate(
+		baseUrl: String,
+		credentials: UserCredentials,
+		serverType: ServerType
+	): AuthorizationData = when (credentials) {
+		is UserCredentials.Password -> AuthorizationData.SubsonicUsername(
+			username = credentials.username,
+			password = credentials.password
+		)
+
+		is UserCredentials.ApiKey -> AuthorizationData.SubsonicApiKey(credentials.apiKey)
 	}
 
 	private fun createClient(baseUrl: String, auth: SubsonicAuth) = SubsonicClient.Companion(
@@ -59,20 +74,14 @@ open class SubsonicMusicServerFactory(
 				agent = USER_AGENT
 			}
 
-			val customHeaders = preferenceManager.customHeadersMap()
+			val customHeaders = accountSettings.customHeadersMap()
 			if (customHeaders.isNotEmpty()) {
 				defaultRequest {
 					customHeaders.forEach { (key, value) -> header(key, value) }
 				}
 			}
 		},
-		engine = buildKtorEngine(
-			createOkHttpClient(
-				proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
-				trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
-				dnsResolver
-			)
-		)
+		engine = buildKtorEngine(okHttpClient)
 	)
 
 	private companion object {

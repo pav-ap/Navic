@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -16,6 +16,7 @@ import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainSongListType
 import paige.navic.domain.model.lyrics.LyricsProvider
 import paige.navic.domain.model.settings.AnimationStyle
+import paige.navic.domain.model.settings.ArtistMetadataHost
 import paige.navic.domain.model.settings.ArtistAlbumViewMode
 import paige.navic.domain.model.settings.BottomBarCollapseMode
 import paige.navic.domain.model.settings.BottomBarVisibilityMode
@@ -36,6 +37,7 @@ import paige.navic.domain.model.settings.ReplayGainMode
 import paige.navic.domain.model.settings.StreamingQuality
 import paige.navic.domain.model.settings.Theme
 import paige.navic.domain.model.settings.ThemeMode
+import paige.navic.domain.model.settings.ThemeStyle
 import paige.navic.domain.model.settings.ToolbarPosition
 import kotlin.math.max
 import kotlin.time.Duration
@@ -110,6 +112,24 @@ fun LyricsProvider.Id.label() = when (this) {
 	LyricsProvider.Id.SERVER_PROVIDED -> "Server-provided"
 	LyricsProvider.Id.LYRICS_PLUS -> "LyricsPlus"
 	LyricsProvider.Id.LRCLIB -> "LRCLIB"
+}
+
+@Composable
+fun ArtistMetadataHost.label() = when (this) {
+	ArtistMetadataHost.Server -> stringResource(R.string.option_provider_server)
+	ArtistMetadataHost.LastFM -> stringResource(R.string.option_provider_lastfm)
+	ArtistMetadataHost.Deezer -> stringResource(R.string.option_provider_deezer)
+	ArtistMetadataHost.AppleMusic -> stringResource(R.string.option_provider_applemusic)
+	ArtistMetadataHost.MusicBrainz -> stringResource(R.string.option_provider_musicbrainz)
+}
+
+@Composable
+fun ArtistMetadataHost.description() = when (this) {
+	ArtistMetadataHost.Server -> stringResource(R.string.info_provider_server_desc)
+	ArtistMetadataHost.LastFM -> stringResource(R.string.info_provider_lastfm_desc)
+	ArtistMetadataHost.Deezer -> stringResource(R.string.info_provider_deezer_desc)
+	ArtistMetadataHost.AppleMusic -> stringResource(R.string.info_provider_applemusic_desc)
+	ArtistMetadataHost.MusicBrainz -> stringResource(R.string.info_provider_musicbrainz_desc)
 }
 
 @Composable
@@ -246,6 +266,12 @@ fun Theme.label() = when (this) {
 	Theme.Seeded -> stringResource(R.string.theme_seeded)
 	Theme.Dynamic -> stringResource(R.string.theme_dynamic)
 	Theme.Spotify -> stringResource(R.string.theme_spotify)
+}
+
+fun ThemeStyle.label() = when (this) {
+	ThemeStyle.Material -> "Material"
+	ThemeStyle.iOS -> "iOS from temu"
+	ThemeStyle.OneUI -> "One UI from temu"
 }
 
 @Composable

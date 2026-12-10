@@ -1,34 +1,27 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.collection
 
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -38,10 +31,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.decodeToImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -56,46 +49,51 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import paige.navic.R
 import paige.navic.R.string.title_more_by_artist
+import paige.navic.core.common.util.AppIntents
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen.ArtistDetail
+import paige.navic.core.navigation.Screen.CollectionDetail
+import paige.navic.core.ui.component.PullToRefreshBox
+import paige.navic.core.ui.util.withoutTop
+import paige.navic.database.entity.toQueueSong
 import paige.navic.designsystem.theme.NavicTheme
-import paige.navic.di.LocalBottomBarScrollManager
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
+import paige.navic.domain.manager.runtime.ShortcutManager
 import paige.navic.domain.manager.session.DownloadManager
+import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.supportsDownloads
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainPlaylist
 import paige.navic.domain.model.DomainSongCollection
-import paige.navic.domain.model.settings.BottomBarVisibilityMode
-import paige.navic.icons.Icons
-import paige.navic.icons.outlined.Album
+import paige.navic.domain.model.state.UiState
+import paige.navic.feature.imagemanip.component.ImageCropperDialog
+import paige.navic.feature.imagemanip.controller.rememberCropController
+import paige.navic.feature.imagemanip.model.CropDefaults
+import paige.navic.feature.imagemanip.model.CropShape
 import paige.navic.playback.PlayerRepository
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.ContentUnavailable
 import paige.navic.ui.component.dialog.ShareSheet
 import paige.navic.ui.component.layout.ArtCarousel
 import paige.navic.ui.component.layout.ArtCarouselItem
-import paige.navic.ui.component.layout.PullToRefreshBox
-import paige.navic.ui.component.layout.RootBottomBar
+import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.sheet.CollectionSheet
-import paige.navic.ui.component.snackbar.ErrorSnackBar
-import paige.navic.ui.core.UiState
-import paige.navic.ui.navigation.Screen.ArtistDetail
-import paige.navic.ui.navigation.Screen.CollectionDetail
 import paige.navic.ui.screen.collection.component.CollectionDetailScreenFooterRow
 import paige.navic.ui.screen.collection.component.CollectionDetailScreenHeadingRow
 import paige.navic.ui.screen.collection.component.CollectionDetailScreenHeadingRowButtons
 import paige.navic.ui.screen.collection.component.CollectionDetailScreenSongRow
 import paige.navic.ui.screen.collection.component.CollectionDetailScreenSongRowDropdown
 import paige.navic.ui.screen.collection.component.CollectionDetailScreenTopBar
+import paige.navic.ui.screen.collection.component.DiscTitleHeading
 import paige.navic.ui.screen.collection.viewmodel.CollectionDetailViewModel
 import paige.navic.ui.screen.playlist.dialog.PlaylistUpdateDialog
 import paige.navic.ui.util.rememberColorSchemeFromCoverArt
-import paige.navic.ui.util.withoutTop
 
 @Composable
 fun CollectionDetailScreen(
 	collectionId: String
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
+	val sessionManager = koinInject<SessionManager>()
 
 	val viewModel = koinViewModel<CollectionDetailViewModel>(
 		key = collectionId,
@@ -110,12 +108,12 @@ fun CollectionDetailScreen(
 	val collection = state.data?.collection
 
 	val selectedAlbum = state.data?.selectedAlbum
-	val isReachable by viewModel.isReachable.collectAsStateWithLifecycle()
 
 	var shareId by remember { mutableStateOf<String?>(null) }
 
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
+	var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
 	val coverPicker = rememberLauncherForActivityResult(
 		ActivityResultContracts.PickVisualMedia()
 	) { uri ->
@@ -126,8 +124,7 @@ fun CollectionDetailScreen(
 					context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
 				}
 			}.getOrNull() ?: return@launch
-			val contentType = context.contentResolver.getType(uri)
-			viewModel.uploadPlaylistCover(bytes, contentType)
+			coverBitmap = bytes.decodeToImageBitmap().asAndroidBitmap()
 		}
 	}
 
@@ -163,6 +160,19 @@ fun CollectionDetailScreen(
 		null
 	}
 
+	val shortcutManager = koinInject<ShortcutManager>()
+	LaunchedEffect(collection) {
+		(collection as? DomainPlaylist)?.let { collection ->
+			val name = collection.name ?: return@let
+			shortcutManager.pushShortcut(
+				id = collection.id,
+				coverArtId = collection.coverArtId,
+				title = name,
+				destination = AppIntents.DESTINATION_PLAYLIST
+			)
+		}
+	}
+
 	NavicTheme(colorScheme) {
 		Scaffold(
 			topBar = {
@@ -184,29 +194,18 @@ fun CollectionDetailScreen(
 						{ viewModel.rateAlbum(it) }
 					} else null,
 					starred = state.data?.starred,
-					onSetStarred = if (collection !is DomainPlaylist) {
-						{ viewModel.starAlbum(it) }
-					} else null,
+					onSetStarred = { viewModel.starCollection(it) },
 					refreshCollection = { viewModel.refreshCollection(false) }
 				)
 			},
-			bottomBar = {
-				val sizeClass = LocalSizeClass.current
-				val scrollManager = LocalBottomBarScrollManager.current
-				val preferVisible =
-					preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens
-				if (sizeClass.widthSizeClass < WindowWidthSizeClass.Medium && preferVisible) {
-					RootBottomBar(scrolled = scrollManager.isTriggered)
-				}
-			}
+			bottomBar = { RootBottomBarSpace() }
 		) { contentPadding ->
 			PullToRefreshBox(
 				modifier = Modifier
 					.padding(top = contentPadding.calculateTopPadding())
 					.background(MaterialTheme.colorScheme.surface),
-				finished = state !is UiState.Loading,
-				onRefresh = { viewModel.refreshCollection(true) },
-				key = state
+				isRefreshing = state is UiState.Loading,
+				onRefresh = { viewModel.refreshCollection(true) }
 			) {
 				LazyColumn(
 					modifier = Modifier
@@ -227,7 +226,8 @@ fun CollectionDetailScreen(
 
 					item {
 						CollectionDetailScreenHeadingRowButtons(
-							collection = collection
+							collection = collection,
+							showDownloadButton = sessionManager.supportsDownloads()
 						)
 					}
 
@@ -240,39 +240,16 @@ fun CollectionDetailScreen(
 								))
 						).let { album ->
 							album.songs.groupBy { it.discNumber }.forEach { group ->
+								val discTitle =
+									album.discTitles.firstOrNull { it.disc == group.key }
 								val multipleDiscs = album.songs.groupBy { it.discNumber }.size > 1
 								if (group.key != null && multipleDiscs) {
 									item {
-										Row(
-											modifier = Modifier
-												.fillMaxWidth()
-												.padding(horizontal = 16.dp)
-												.padding(
-													top = if (group.key == 1) 0.dp else 12.dp,
-													bottom = 4.dp
-												)
-												.heightIn(min = 32.dp),
-											verticalAlignment = Alignment.CenterVertically
-										) {
-											Icon(
-												imageVector = Icons.Outlined.Album,
-												contentDescription = null,
-												tint = MaterialTheme.colorScheme.onSurfaceVariant,
-												modifier = Modifier.size(20.dp)
-											)
-
-											Spacer(modifier = Modifier.width(8.dp))
-
-											Text(
-												text = stringResource(
-													R.string.title_disc_number,
-													group.key as Int
-												),
-												style = MaterialTheme.typography.titleMediumEmphasized,
-												fontWeight = FontWeight(600),
-												color = MaterialTheme.colorScheme.onSurfaceVariant
-											)
-										}
+										DiscTitleHeading(
+											disc = group.key as Int,
+											coverArtId = discTitle?.coverArtId,
+											title = discTitle?.title
+										)
 									}
 								}
 								itemsIndexed(group.value) { index, song ->
@@ -295,14 +272,13 @@ fun CollectionDetailScreen(
 												viewModel.selectSong(song, index)
 											},
 											onPlayNext = {
-												player.playNextSingle(song)
+												player.playNextSingle(song.toQueueSong())
 											},
 											onAddToQueue = {
-												player.addToQueueSingle(song)
+												player.addToQueueSingle(song.toQueueSong())
 											},
 											isStarred = song.starredAt != null,
 											download = download,
-											isOffline = !isReachable,
 											showArtist = song.artists.toSet() != song.albumArtists.toSet()
 										)
 										CollectionDetailScreenSongRowDropdown(
@@ -320,8 +296,8 @@ fun CollectionDetailScreen(
 											onDownload = { downloadManager.downloadSong(song.id) },
 											onCancelDownload = { downloadManager.cancelDownload(song.id) },
 											onDeleteDownload = { downloadManager.deleteDownload(song.id) },
-											onPlayNext = { player.playNextSingle(song) },
-											onAddToQueue = { player.addToQueueSingle(song) },
+											onPlayNext = { player.playNextSingle(song.toQueueSong()) },
+											onAddToQueue = { player.addToQueueSingle(song.toQueueSong()) },
 											rating = song.userRating ?: 0,
 											onSetRating = { viewModel.rateSelectedSong(it) }
 										)
@@ -353,14 +329,13 @@ fun CollectionDetailScreen(
 										viewModel.selectSong(song, index)
 									},
 									onPlayNext = {
-										player.playNextSingle(song)
+										player.playNextSingle(song.toQueueSong())
 									},
 									onAddToQueue = {
-										player.addToQueueSingle(song)
+										player.addToQueueSingle(song.toQueueSong())
 									},
 									isStarred = song.starredAt != null,
-									download = download,
-									isOffline = !isReachable
+									download = download
 								)
 								CollectionDetailScreenSongRowDropdown(
 									expanded = state.data?.selectedIndex == index && state.data?.selectedSong?.id == song.id,
@@ -377,8 +352,8 @@ fun CollectionDetailScreen(
 									onDownload = { downloadManager.downloadSong(song.id) },
 									onCancelDownload = { downloadManager.cancelDownload(song.id) },
 									onDeleteDownload = { downloadManager.deleteDownload(song.id) },
-									onPlayNext = { player.playNextSingle(song) },
-									onAddToQueue = { player.addToQueueSingle(song) },
+									onPlayNext = { player.playNextSingle(song.toQueueSong()) },
+									onAddToQueue = { player.addToQueueSingle(song.toQueueSong()) },
 									rating = song.userRating ?: 0,
 									onSetRating = { viewModel.rateSelectedSong(it) }
 								)
@@ -471,11 +446,6 @@ fun CollectionDetailScreen(
 			}
 		}
 
-		ErrorSnackBar(
-			error = (state as? UiState.Error)?.error,
-			onClearError = { viewModel.clearError() }
-		)
-
 		ShareSheet(
 			id = shareId,
 			onDismissRequest = {
@@ -483,5 +453,24 @@ fun CollectionDetailScreen(
 				viewModel.clearSelection()
 			}
 		)
+
+		coverBitmap?.let {
+			var cropShape by remember { mutableStateOf<CropShape>(CropShape.AspectRatio(1f)) }
+			val cropOptions = remember(cropShape) {
+				CropDefaults.cropOptions(cropShape)
+			}
+			val cropController = rememberCropController(it, cropOptions)
+			ImageCropperDialog(
+				cropController = cropController,
+				onShapeChanged = { shape -> cropShape = shape },
+				onConfirm = {
+					viewModel.uploadPlaylistCover(cropController.crop())
+					coverBitmap = null
+				},
+				onDismissRequest = {
+					coverBitmap = null
+				}
+			)
+		}
 	}
 }

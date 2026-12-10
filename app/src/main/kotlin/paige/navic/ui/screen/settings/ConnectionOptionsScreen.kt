@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -33,17 +33,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.koinInject
+import paige.navic.BuildConfig
 import paige.navic.R
-import paige.navic.di.LocalNavStack
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.getServerInfo
 import paige.navic.domain.server.ServerInfo
 import paige.navic.playback.exoplayer.ExoStateHolder
 import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 import paige.navic.ui.screen.settings.component.SettingsNavItem
@@ -99,6 +100,16 @@ fun SettingsConnectionOptionsScreen() {
 	val updateSslNoop: (Boolean) -> Unit = { bool ->
 		sslNoopChecked = bool
 		preferenceManager.dangerousSslNoopEnabled = bool
+		sessionManager.refreshClient()
+		exoStateHolder.reloadNetworkDataSource()
+	}
+
+	var cronetChecked by remember {
+		mutableStateOf(preferenceManager.cronetEnabled)
+	}
+	val updateCronet: (Boolean) -> Unit = { bool ->
+		cronetChecked = bool
+		preferenceManager.cronetEnabled = bool
 		sessionManager.refreshClient()
 		exoStateHolder.reloadNetworkDataSource()
 	}
@@ -170,12 +181,14 @@ fun SettingsConnectionOptionsScreen() {
 					)
 				}
 				SettingsGroup {
+					val count = if (BuildConfig.FDROID) 3 else 4
+
 					SettingsNavItem(
 						content = { Text(stringResource(R.string.option_alternate_addresses)) },
 						supportingContent = { Text(stringResource(R.string.subtitle_alternative_addresses)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
 							index = 0,
-							count = 3
+							count = count
 						),
 						onClick = dropUnlessResumed {
 							if (Screen.Settings.AlternativeAddresses !in backStack) {
@@ -190,15 +203,27 @@ fun SettingsConnectionOptionsScreen() {
 						supportingContent = { Text(stringResource(R.string.subtitle_ignore_ssl_certificates)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
 							index = 1,
-							count = 3
+							count = count
 						)
 					)
+					if (!BuildConfig.FDROID) {
+						SettingsToggleItem(
+							checked = cronetChecked,
+							onCheckedChange = updateCronet,
+							content = { Text(stringResource(R.string.option_enable_cronet)) },
+							supportingContent = { Text(stringResource(R.string.subtitle_enable_cronet)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = 2,
+								count = count
+							)
+						)
+					}
 					SettingsNavItem(
 						content = { Text(stringResource(R.string.option_custom_headers)) },
 						supportingContent = { Text(stringResource(R.string.subtitle_custom_headers)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
-							index = 2,
-							count = 3
+							index = if (BuildConfig.FDROID) 2 else 3,
+							count = count
 						),
 						onClick = dropUnlessResumed {
 							if (Screen.Settings.CustomHeaders !in backStack) {
@@ -219,29 +244,30 @@ fun SettingsConnectionOptionsScreen() {
 private fun ServerInfoSection(
 	info: ServerInfo
 ) {
-	val extensions = info.extensions
-		.takeIf { it.isNotEmpty() }
-		?.joinToString(", ") { it.prettyName }
-	val infoMap = remember {
-		mapOf(
-			R.string.info_server_type to info.type,
-			R.string.info_server_version to info.version,
-			R.string.info_subsonic_server_version to info.serverVersion,
-			R.string.info_server_is_opensubsonic to info.isOpenSubsonic.toString(),
-			R.string.info_supported_server_extensions to extensions
-		).filterValues { it != null }.mapValues { it.value as String }
+	val rows = buildList {
+		add(stringResource(R.string.info_server_type) to info.type.prettyName)
+		info.version?.let { add(stringResource(R.string.info_server_version) to it) }
+		info.features
+			.takeIf { it.isNotEmpty() }
+			?.let { features ->
+				add(
+					stringResource(R.string.info_supported_server_extensions) to
+						features.joinToString("\n") { it.prettyName }
+				)
+			}
+		info.details.forEach { (key, value) -> add(key to value) }
 	}
 
 	SettingsGroup(
 		title = { Text(stringResource(R.string.info_server_info)) }
 	) {
-		infoMap.onEachIndexed { index, (label, value) ->
+		rows.onEachIndexed { index, (label, value) ->
 			SegmentedListItem(
-				content = { Text(stringResource(label)) },
+				content = { Text(label) },
 				supportingContent = { Text(value) },
 				shapes = SegmentedListItemDefaults.segmentedShapes(
 					index = index,
-					count = infoMap.size
+					count = rows.size
 				),
 				colors = SegmentedListItemDefaults.segmentedColors()
 			)

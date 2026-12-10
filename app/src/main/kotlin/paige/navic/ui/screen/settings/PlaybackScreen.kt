@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -30,26 +30,26 @@ import kotlinx.collections.immutable.toImmutableList
 import org.koin.compose.koinInject
 import paige.navic.BuildConfig
 import paige.navic.R
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.component.toolbar.NestedTopBarDefaults
+import paige.navic.designsystem.theme.LocalSizeClass
+import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.supportsTranscoding
 import paige.navic.domain.model.settings.DiscordStatusType
 import paige.navic.domain.model.settings.ExplicitContentPlayback
 import paige.navic.playback.exoplayer.impl.listeners.ExoDiscordIntegration
 import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.NestedTopBarDefaults
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.settings.component.SettingsChoiceItem
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 import paige.navic.ui.screen.settings.component.SettingsInputItem
 import paige.navic.ui.screen.settings.component.SettingsNavItem
-import paige.navic.ui.screen.settings.component.SettingsSliderItem
 import paige.navic.ui.screen.settings.component.SettingsToggleItem
 import paige.navic.ui.screen.settings.dialog.CoverArtProvidersSheet
 import paige.navic.ui.util.label
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsPlaybackScreen() {
@@ -57,6 +57,8 @@ fun SettingsPlaybackScreen() {
 	val sizeClass = LocalSizeClass.current
 	val hideBack = sizeClass.widthSizeClass >= WindowWidthSizeClass.Medium
 	val preferenceManager = koinInject<PreferenceManager>()
+	val sessionManager = koinInject<SessionManager>()
+	val showStreamingQuality = sessionManager.supportsTranscoding()
 	var coverArtProvidersSheetOpen by rememberSaveable { mutableStateOf(false) }
 
 	Scaffold(
@@ -82,27 +84,40 @@ fun SettingsPlaybackScreen() {
 				verticalArrangement = Arrangement.spacedBy(SettingsGroupDefaults.GapBetweenGroups)
 			) {
 				SettingsGroup {
+					val audioCount = if (showStreamingQuality) 2 else 1
+					var audioIndex = 0
+					if (showStreamingQuality) {
+						SettingsNavItem(
+							onClick = dropUnlessResumed { backStack.add(Screen.Settings.StreamingQuality) },
+							content = { Text(stringResource(R.string.title_streaming_quality)) },
+							supportingContent = { Text(stringResource(R.string.subtitle_streaming_quality)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = audioIndex++,
+								count = audioCount
+							)
+						)
+					}
 					SettingsNavItem(
-						onClick = dropUnlessResumed { backStack.add(Screen.Settings.StreamingQuality) },
-						content = { Text(stringResource(R.string.title_streaming_quality)) },
-						supportingContent = { Text(stringResource(R.string.subtitle_streaming_quality)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 4)
+						onClick = dropUnlessResumed { backStack.add(Screen.Settings.Effects) },
+						content = { Text(stringResource(R.string.title_audio_effects)) },
+						supportingContent = { Text(stringResource(R.string.subtitle_audio_effects)) },
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = audioIndex,
+							count = audioCount
+						)
 					)
+				}
+
+				SettingsGroup {
 					SettingsChoiceItem(
 						choices = ExplicitContentPlayback.entries.toImmutableList(),
 						selectedChoice = preferenceManager.explicitContentPlayback,
 						onChoiceSelected = { preferenceManager.explicitContentPlayback = it },
 						content = { Text(stringResource(R.string.option_explicit_playback)) },
 						label = { it.label() },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
-					)
-					SettingsNavItem(
-						onClick = dropUnlessResumed { backStack.add(Screen.Settings.Effects) },
-						content = { Text(stringResource(R.string.title_audio_effects)) },
-						supportingContent = { Text(stringResource(R.string.subtitle_audio_effects)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
-							index = 2,
-							count = 4
+							index = 0,
+							count = 2
 						)
 					)
 					SettingsToggleItem(
@@ -111,8 +126,20 @@ fun SettingsPlaybackScreen() {
 						content = { Text(stringResource(R.string.option_auto_fill_queue)) },
 						supportingContent = { Text(stringResource(R.string.subtitle_auto_fill_queue)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(
-							index = 3,
-							count = 4
+							index = 1,
+							count = 2
+						)
+					)
+				}
+
+				SettingsGroup {
+					SettingsNavItem(
+						onClick = dropUnlessResumed { backStack.add(Screen.Settings.Scrobbling) },
+						content = { Text(stringResource(R.string.title_scrobbling)) },
+						supportingContent = { Text(stringResource(R.string.subtitle_scrobbling)) },
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = 0,
+							count = 1
 						)
 					)
 				}
@@ -186,51 +213,6 @@ fun SettingsPlaybackScreen() {
 								)
 							)
 						}
-					}
-				}
-
-				SettingsGroup(title = { Text(stringResource(R.string.title_behaviour)) }) {
-					val enableScrobbling = preferenceManager.enableScrobbling
-					var count = 1
-					if (enableScrobbling) count += 2
-
-					SettingsToggleItem(
-						checked = enableScrobbling,
-						onCheckedChange = { preferenceManager.enableScrobbling = it },
-						content = { Text(stringResource(R.string.option_enable_scrobbling)) },
-						supportingContent = { Text(stringResource(R.string.subtitle_enable_scrobbling)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(
-							index = 0,
-							count = count
-						)
-					)
-
-					AnimatedVisibility(visible = enableScrobbling) {
-						SettingsSliderItem(
-							value = preferenceManager.scrobblePercentage,
-							valueRange = 0f..1f,
-							onValueChange = { preferenceManager.scrobblePercentage = it },
-							trailingContent = { Text("${(preferenceManager.scrobblePercentage * 100).roundToInt()}%") },
-							content = { Text(stringResource(R.string.option_scrobble_percentage)) },
-							shapes = SegmentedListItemDefaults.segmentedShapes(
-								index = 1,
-								count = count
-							)
-						)
-					}
-
-					AnimatedVisibility(visible = enableScrobbling) {
-						SettingsSliderItem(
-							value = preferenceManager.minDurationToScrobble,
-							valueRange = 0f..60f,
-							onValueChange = { preferenceManager.minDurationToScrobble = it },
-							trailingContent = { Text("${preferenceManager.minDurationToScrobble.toInt()}s") },
-							content = { Text(stringResource(R.string.option_min_duration_to_scrobble)) },
-							shapes = SegmentedListItemDefaults.segmentedShapes(
-								index = 2,
-								count = count
-							)
-						)
 					}
 				}
 			}

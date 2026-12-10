@@ -1,35 +1,42 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.playlist
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.animateFloatingActionButton
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,35 +48,30 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
 import paige.navic.R.string.info_no_playlists_short
+import paige.navic.core.navigation.PersistentViewModelStoreOwner
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.util.withoutTop
 import paige.navic.di.LocalBottomBarScrollManager
-import paige.navic.di.LocalSizeClass
-import paige.navic.preferences.PreferenceManager
-import paige.navic.domain.model.DomainSongCollection
 import paige.navic.domain.model.settings.BottomBarCollapseMode
-import paige.navic.domain.model.settings.BottomBarVisibilityMode
 import paige.navic.domain.model.settings.ListViewMode
-import paige.navic.playback.PlayerRepository
-import paige.navic.ui.component.common.ContentUnavailable
-import paige.navic.ui.component.dialog.DeletionDialog
-import paige.navic.ui.component.dialog.DeletionTarget
-import paige.navic.ui.component.dialog.ShareSheet
-import paige.navic.ui.component.layout.ArtGrid
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.PullToRefreshBox
-import paige.navic.ui.component.layout.RootBottomBar
-import paige.navic.ui.component.layout.RootTopBar
-import paige.navic.ui.component.layout.artGridPlaceholder
-import paige.navic.ui.component.snackbar.ErrorSnackBar
-import paige.navic.ui.core.UiState
+import paige.navic.domain.model.state.UiState
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Add
-import paige.navic.ui.navigation.PersistentViewModelStoreOwner
+import paige.navic.icons.outlined.PlaylistAdd
+import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.component.common.ContentUnavailable
+import paige.navic.ui.component.layout.ArtGrid
+import paige.navic.ui.component.layout.RootBottomBarSpace
+import paige.navic.ui.component.layout.RootTopBar
+import paige.navic.ui.component.layout.artGridPlaceholder
+import paige.navic.ui.screen.library.dialog.LibraryDialog
+import paige.navic.ui.screen.library.dialog.LibraryDialogActions
+import paige.navic.ui.screen.library.dialog.LibraryDialogHost
+import paige.navic.ui.screen.library.dialog.LibraryDialogViewModel
 import paige.navic.ui.screen.playlist.component.PlaylistListScreenGridItem
 import paige.navic.ui.screen.playlist.component.PlaylistListScreenListItem
 import paige.navic.ui.screen.playlist.component.PlaylistListScreenSortButton
-import paige.navic.ui.screen.playlist.dialog.PlaylistCreateDialog
 import paige.navic.ui.screen.playlist.viewmodel.PlaylistListViewModel
-import paige.navic.ui.util.withoutTop
 import paige.navic.ui.viewmodel.RootViewModel
 
 @Composable
@@ -86,7 +88,8 @@ fun PlaylistListScreen(
 			koinInject<PersistentViewModelStoreOwner>()
 		}
 	)
-	val player = koinInject<PlayerRepository>()
+	val dialogViewModel = koinViewModel<LibraryDialogViewModel>()
+	val dialog by dialogViewModel.dialog.collectAsStateWithLifecycle()
 	val state by viewModel.uiState.collectAsStateWithLifecycle()
 	val lazyPagingItems = state.data?.items?.collectAsLazyPagingItems()
 	val selectedSorting by viewModel.selectedSorting.collectAsStateWithLifecycle()
@@ -95,11 +98,24 @@ fun PlaylistListScreen(
 
 	val scrollManager = LocalBottomBarScrollManager.current
 
-	var shareId by remember { mutableStateOf<String?>(null) }
-	var deletionId by remember { mutableStateOf<String?>(null) }
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-	var createDialogShown by rememberSaveable { mutableStateOf(false) }
+	var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
+	val m3uPicker =
+		rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+			uri?.let(viewModel::importM3u)
+		}
+	val launchM3uPicker = {
+		m3uPicker.launch(
+			arrayOf(
+				"audio/x-mpegurl",
+				"audio/mpegurl",
+				"application/x-mpegurl",
+				"application/vnd.apple.mpegurl",
+				"text/plain"
+			)
+		)
+	}
 
 	val gridState = rememberLazyGridState()
 
@@ -142,44 +158,21 @@ fun PlaylistListScreen(
 			}
 		},
 		floatingActionButton = {
-			FloatingActionButton(
-				modifier = Modifier.animateFloatingActionButton(
-					visible = !scrollManager.isTriggered
-						|| preferenceManager.bottomBarCollapseMode == BottomBarCollapseMode.Never,
-					alignment = Alignment.BottomEnd
-				),
-				containerColor = MaterialTheme.colorScheme.primary,
-				onClick = { createDialogShown = true }
-			) {
-				Icon(
-					imageVector = Icons.Outlined.Add,
-					contentDescription = stringResource(R.string.title_create_playlist),
-					modifier = Modifier.size(26.dp)
-				)
-			}
+			CreateFloatingActionButton(
+				onCreatePlaylist = { dialogViewModel.show(LibraryDialog.CreatePlaylist()) },
+				onLaunchM3uPicker = if (viewModel.canImportM3u) launchM3uPicker else null
+			)
 		},
-		bottomBar = {
-			val sizeClass = LocalSizeClass.current
-			val scrollManager = LocalBottomBarScrollManager.current
-			val preferVisible =
-				preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens
-			if (!nested
-				|| (sizeClass.widthSizeClass < WindowWidthSizeClass.Medium && preferVisible)
-			) {
-				RootBottomBar(scrolled = scrollManager.isTriggered)
-			}
-		}
+		bottomBar = { RootBottomBarSpace() }
 	) { innerPadding ->
-		val isLoading = state is UiState.Loading || lazyPagingItems?.loadState?.refresh is LoadState.Loading
+		val isLoading =
+			state is UiState.Loading || lazyPagingItems?.loadState?.refresh is LoadState.Loading
 		val itemCount = lazyPagingItems?.itemCount ?: 0
 
-		PullToRefreshBox(
+		Box(
 			modifier = Modifier
-                .padding(top = innerPadding.calculateTopPadding())
-                .background(MaterialTheme.colorScheme.surface),
-			finished = !isLoading,
-			onRefresh = { viewModel.refreshPlaylists(true) },
-			key = state
+				.padding(top = innerPadding.calculateTopPadding())
+				.background(MaterialTheme.colorScheme.surface)
 		) {
 			ArtGrid(
 				modifier = if (!nested)
@@ -204,57 +197,17 @@ fun PlaylistListScreen(
 							PlaylistListScreenGridItem(
 								modifier = Modifier.animateItem(),
 								playlist = playlist,
-								selected = playlist == state.data?.selected,
-								onSelect = {
-									viewModel.selected = playlist
-								},
-								onDeselect = {
-									viewModel.clear()
-								},
-								onSetShareId = {
-									shareId = it
-								},
-								onSetDeletionId = {
-									deletionId = it
-								},
-								onPlayNext = {
-									if (state.data?.selected != null) player.playNext(
-										state.data?.selected as DomainSongCollection
-									)
-								},
-								onAddToQueue = {
-									if (state.data?.selected != null) player.appendQueue(
-										state.data?.selected as DomainSongCollection
-									)
-								},
+								onLongClick = {
+									dialogViewModel.show(LibraryDialog.PlaylistSheet(playlist))
+								}
 							)
 						} else {
 							PlaylistListScreenListItem(
 								modifier = Modifier.animateItem(),
 								playlist = playlist,
-								selected = playlist == state.data?.selected,
-								onSelect = {
-									viewModel.selected = playlist
-								},
-								onDeselect = {
-									viewModel.clear()
-								},
-								onSetShareId = {
-									shareId = it
-								},
-								onSetDeletionId = {
-									deletionId = it
-								},
-								onPlayNext = {
-									if (state.data?.selected != null) player.playNext(
-										state.data?.selected as DomainSongCollection
-									)
-								},
-								onAddToQueue = {
-									if (state.data?.selected != null) player.appendQueue(
-										state.data?.selected as DomainSongCollection
-									)
-								},
+								onLongClick = {
+									dialogViewModel.show(LibraryDialog.PlaylistSheet(playlist))
+								}
 							)
 						}
 					}
@@ -271,26 +224,77 @@ fun PlaylistListScreen(
 		}
 	}
 
-	ErrorSnackBar(
-		error = (state as? UiState.Error)?.error,
-		onClearError = { viewModel.clearError() }
+	LibraryDialogHost(
+		dialog = dialog,
+		onDismiss = dialogViewModel::dismiss,
+		onShow = dialogViewModel::show,
+		actions = LibraryDialogActions(
+			setPlaylistStarred = { id, starred -> viewModel.starPlaylist(id, starred) },
+			refreshPlaylists = { viewModel.refreshPlaylists(true) }
+		)
 	)
+}
 
-	ShareSheet(
-		id = shareId,
-		onDismissRequest = { shareId = null }
-	)
+@Composable
+private fun CreateFloatingActionButton(
+	onCreatePlaylist: () -> Unit,
+	onLaunchM3uPicker: (() -> Unit)?,
+) {
+	val scrollManager = LocalBottomBarScrollManager.current
+	val preferenceManager = koinInject<PreferenceManager>()
+	var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
-	DeletionDialog(
-		target = deletionId?.let { DeletionTarget.Playlist(it) },
-		onDismissRequest = { deletionId = null },
-		onRefresh = { viewModel.refreshPlaylists(true) }
-	)
-
-	if (createDialogShown) {
-		PlaylistCreateDialog(
-			onDismissRequest = { createDialogShown = false },
-			onRefresh = { viewModel.refreshPlaylists(true) }
+	FloatingActionButtonMenu(
+		modifier = Modifier.offset(16.dp, 16.dp), // thanks for the hardcoded padding google
+		expanded = fabMenuExpanded,
+		button = {
+			ToggleFloatingActionButton(
+				modifier = Modifier.animateFloatingActionButton(
+					visible = fabMenuExpanded
+						|| !scrollManager.isTriggered
+						|| preferenceManager.bottomBarCollapseMode == BottomBarCollapseMode.Never,
+					alignment = Alignment.BottomEnd
+				),
+				checked = fabMenuExpanded,
+				onCheckedChange = { fabMenuExpanded = it }
+			) {
+				val rotation by animateFloatAsState(
+					targetValue = if (fabMenuExpanded) 45f else 0f,
+					animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+				)
+				val color by animateColorAsState(
+					targetValue = if (fabMenuExpanded)
+						MaterialTheme.colorScheme.onPrimary
+					else MaterialTheme.colorScheme.onPrimaryContainer
+				)
+				Icon(
+					modifier = Modifier
+						.size(26.dp)
+						.rotate(rotation),
+					imageVector = Icons.Outlined.Add,
+					contentDescription = stringResource(R.string.title_create_playlist),
+					tint = color
+				)
+			}
+		}
+	) {
+		onLaunchM3uPicker?.let { onLaunchM3uPicker ->
+			FloatingActionButtonMenuItem(
+				onClick = {
+					fabMenuExpanded = false
+					onLaunchM3uPicker()
+				},
+				icon = { Icon(Icons.Outlined.PlaylistAdd, null) },
+				text = { Text(stringResource(R.string.action_import_m3u_playlist)) },
+			)
+		}
+		FloatingActionButtonMenuItem(
+			onClick = {
+				fabMenuExpanded = false
+				onCreatePlaylist()
+			},
+			icon = { Icon(Icons.Outlined.Add, null) },
+			text = { Text(stringResource(R.string.title_create_playlist)) },
 		)
 	}
 }

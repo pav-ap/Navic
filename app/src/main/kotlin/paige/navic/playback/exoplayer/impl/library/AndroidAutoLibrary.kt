@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,8 +8,8 @@ package paige.navic.playback.exoplayer.impl.library
 
 import android.app.ActivityManager
 import android.content.Context
-import androidx.core.net.toUri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
@@ -31,7 +31,7 @@ class AndroidAutoLibrary(
 	private val albumDao: AlbumDao,
 	private val playlistDao: PlaylistDao,
 	private val songDao: SongDao
-) {
+) : MediaLibraryBrowser {
 	// android auto doesn't support pagination
 	private val maxQueueSize: Int by lazy {
 		val memoryClass = application.getSystemService(ActivityManager::class.java).memoryClass
@@ -41,7 +41,7 @@ class AndroidAutoLibrary(
 	@Volatile
 	private var randomAlbumsSeed = Random.nextInt()
 
-	suspend fun getItem(id: String): MediaItem? =
+	override suspend fun getItem(id: String): MediaItem? =
 		when {
 			id == ROOT_ID -> browsable(ROOT_ID, "Navic")
 			id == NEWEST_ALBUMS_ID -> browsable(
@@ -101,10 +101,10 @@ class AndroidAutoLibrary(
 			else -> songDao.getPlayableSongById(
 				id.substringAfterLast(":")
 			)
-				?.toMediaItem()
+				?.toMediaItem(application)
 		}
 
-	suspend fun getChildren(parentId: String, limit: Int): ImmutableList<MediaItem> {
+	override suspend fun getChildren(parentId: String, limit: Int): ImmutableList<MediaItem> {
 		val pageLimit = limit.coerceAtMost(maxQueueSize)
 		val items = when (parentId) {
 			ROOT_ID -> listOf(
@@ -152,7 +152,7 @@ class AndroidAutoLibrary(
 			)
 
 			STARRED_SONGS_ID -> songDao.getStarredPlayableSongsPage(pageLimit, 0)
-				.map { it.toMediaItem() }
+				.map { it.toMediaItem(application) }
 
 			STARRED_ALBUMS_ID -> albumDao.getStarredAlbumsPage(pageLimit, 0)
 				.map { it.toBrowsable() }
@@ -167,7 +167,7 @@ class AndroidAutoLibrary(
 				.map { it.toBrowsable() }
 
 			SONGS_ID -> songDao.getPlayableSongsPage(pageLimit, 0)
-				.map { it.toMediaItem() }
+				.map { it.toMediaItem(application) }
 
 			PLAYLISTS_ID -> playlistDao.getPlaylistsPage(pageLimit, 0).map {
 				browsable(
@@ -191,7 +191,8 @@ class AndroidAutoLibrary(
 					offset = 0
 				).mapIndexed { index, song ->
 					song.toMediaItem(
-						prefix = song.songId.entityIndex(
+						application,
+						prefix = song.id.entityIndex(
 							ALBUM_PREFIX,
 							parentEntityId = parentId.stripPrefix(ALBUM_PREFIX),
 							index = index
@@ -205,7 +206,8 @@ class AndroidAutoLibrary(
 					offset = 0
 				).mapIndexed { index, song ->
 					song.toMediaItem(
-						prefix = song.songId.entityIndex(
+						application,
+						prefix = song.id.entityIndex(
 							PLAYLIST_PREFIX,
 							parentEntityId = parentId.stripPrefix(PLAYLIST_PREFIX),
 							index = index
@@ -220,33 +222,74 @@ class AndroidAutoLibrary(
 		return ImmutableList.copyOf(items.take(pageLimit))
 	}
 
-	suspend fun expand(mediaId: String): List<MediaItem> {
-		val songs = if (!mediaId.startsWith("$PLAYABLE_PREFIX:")) {
-			listOfNotNull(songDao.getPlayableSongById(mediaId))
-		} else {
-			val parsedEntity = mediaId.parseEntityIndex()
+	override suspend fun expand(mediaId: String): List<MediaItem> {
+		if (mediaId.isBlank() || mediaId == ROOT_ID || mediaId.startsWith("androidx.media3.session.recent")) {
+			return emptyList()
+		}
 
-			when (parsedEntity.entityType) {
-				ALBUM_PREFIX -> songDao.getAlbumPlayableSongs(
-					albumId = parsedEntity.parentEntityId,
+		val songs = when {
+			mediaId.startsWith("$PLAYABLE_PREFIX:") -> {
+				val parsedEntity = mediaId.parseEntityIndex()
+
+				when (parsedEntity.entityType) {
+					ALBUM_PREFIX -> songDao.getAlbumPlayableSongs(
+						albumId = parsedEntity.parentEntityId,
+						limit = maxQueueSize,
+						offset = parsedEntity.windowOffset()
+					)
+
+					PLAYLIST_PREFIX -> playlistDao.getPlaylistPlayableSongs(
+						playlistId = parsedEntity.parentEntityId,
+						limit = maxQueueSize,
+						offset = parsedEntity.windowOffset()
+					)
+
+					else -> listOfNotNull(songDao.getPlayableSongById(parsedEntity.entityId))
+				}
+			}
+
+			mediaId.hasPrefix(ALBUM_PREFIX) -> {
+				songDao.getAlbumPlayableSongs(
+					albumId = mediaId.stripPrefix(ALBUM_PREFIX),
 					limit = maxQueueSize,
-					offset = parsedEntity.windowOffset()
+					offset = 0
 				)
+			}
 
-				PLAYLIST_PREFIX -> playlistDao.getPlaylistPlayableSongs(
-					playlistId = parsedEntity.parentEntityId,
+			mediaId.hasPrefix(PLAYLIST_PREFIX) -> {
+				playlistDao.getPlaylistPlayableSongs(
+					playlistId = mediaId.stripPrefix(PLAYLIST_PREFIX),
 					limit = maxQueueSize,
-					offset = parsedEntity.windowOffset()
+					offset = 0
 				)
+			}
 
-				else -> listOfNotNull(songDao.getPlayableSongById(parsedEntity.entityId))
+			mediaId.hasPrefix(ARTIST_PREFIX) -> {
+				val artistId = mediaId.stripPrefix(ARTIST_PREFIX)
+				val albums = albumDao.getAlbumsByArtistId(artistId, maxQueueSize, 0)
+				albums.flatMap { album ->
+					songDao.getAlbumPlayableSongs(album.albumId, maxQueueSize, 0)
+				}
+			}
+
+			mediaId == STARRED_SONGS_ID -> {
+				songDao.getStarredPlayableSongsPage(maxQueueSize, 0)
+			}
+
+			mediaId == SONGS_ID -> {
+				songDao.getPlayableSongsPage(maxQueueSize, 0)
+			}
+
+			else -> {
+				val songId = mediaId.substringAfterLast(":")
+				listOfNotNull(songDao.getPlayableSongById(songId))
 			}
 		}
 
-		return songs.map { it.toMediaItem() }
+		return songs.map { it.toMediaItem(application) }
 	}
 
-	suspend fun search(query: String, limit: Int): ImmutableList<MediaItem> {
+	override suspend fun search(query: String, limit: Int): ImmutableList<MediaItem> {
 		val pageLimit = limit.coerceAtMost(maxQueueSize)
 		val items = mutableListOf<MediaItem>()
 
@@ -256,7 +299,7 @@ class AndroidAutoLibrary(
 		}
 
 		fill {
-			songDao.searchPlayableSongsPage(query, it, 0).map { song -> song.toMediaItem() }
+			songDao.searchPlayableSongsPage(query, it, 0).map { song -> song.toMediaItem(application) }
 		}
 		fill { albumDao.searchAlbumsPage(query, it, 0).map { album -> album.toBrowsable() } }
 		fill {
@@ -275,7 +318,7 @@ class AndroidAutoLibrary(
 		return ImmutableList.copyOf(items)
 	}
 
-	suspend fun searchCount(query: String): Int =
+	override suspend fun searchCount(query: String): Int =
 		songDao.searchSongCount(query) + albumDao.searchAlbumCount(query) + artistDao.searchArtistCount(
 			query
 		) + playlistDao.searchPlaylistCount(query)

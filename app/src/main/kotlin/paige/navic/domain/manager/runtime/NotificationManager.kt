@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -9,6 +9,7 @@ package paige.navic.domain.manager.runtime
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
+import android.app.PendingIntent
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
@@ -135,7 +136,9 @@ class NotificationManager(
 		title: String,
 		message: String,
 		progress: Float,
-		indeterminate: Boolean
+		indeterminate: Boolean,
+		bigText: String? = null,
+		cancelIntent: PendingIntent? = null
 	): Notification {
 		val channelId =
 			if (id == NotificationIds.SYNC_LIBRARY) {
@@ -143,9 +146,14 @@ class NotificationManager(
 			} else {
 				NotificationStringIds.CHANNEL_DOWNLOAD_ID
 			}
-		return NotificationCompat.Builder(context, channelId)
+		val icon = if (id == NotificationIds.SYNC_LIBRARY) {
+			R.drawable.ic_notification_sync
+		} else {
+			R.drawable.ic_notification_download
+		}
+		val builder = NotificationCompat.Builder(context, channelId)
 			.setForegroundServiceBehavior(FOREGROUND_SERVICE_IMMEDIATE)
-			.setSmallIcon(R.drawable.ic_navic)
+			.setSmallIcon(icon)
 			.setContentTitle(title)
 			.setContentText(message)
 			.setPriority(NotificationCompat.PRIORITY_LOW)
@@ -153,7 +161,20 @@ class NotificationManager(
 			.setOngoing(true)
 			.setOnlyAlertOnce(true)
 			.setProgress(100, (progress * 100).toInt(), indeterminate)
-			.build()
+
+		if (bigText != null) {
+			builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+		}
+
+		if (cancelIntent != null) {
+			builder.addAction(
+				R.drawable.ic_notification_cancel,
+				context.getString(R.string.action_cancel_download),
+				cancelIntent
+			)
+		}
+
+		return builder.build()
 	}
 
 	fun cancelNotification(id: Int) {

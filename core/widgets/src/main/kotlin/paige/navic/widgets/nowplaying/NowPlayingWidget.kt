@@ -1,23 +1,23 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.widgets.nowplaying
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
+import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.currentState
 import androidx.glance.state.PreferencesGlanceStateDefinition
@@ -37,6 +37,7 @@ abstract class NowPlayingWidget : GlanceAppWidget() {
 		provideContent {
 			val prefs = currentState<Preferences>()
 
+			val isLoading = prefs[NowPlayingKeys.isLoading] ?: false
 			val isPlaying = prefs[NowPlayingKeys.isPlaying] ?: false
 			val title = prefs[NowPlayingKeys.titleKey]?.takeIf { it.isNotBlank() } ?: "Not Playing"
 			val artist = prefs[NowPlayingKeys.artistKey]?.takeIf { it.isNotBlank() } ?: "No Artist"
@@ -49,6 +50,7 @@ abstract class NowPlayingWidget : GlanceAppWidget() {
 			GlanceTheme {
 				Content(
 					context = context,
+					isLoading = isLoading,
 					isPlaying = isPlaying,
 					title = title,
 					artist = artist,
@@ -61,28 +63,23 @@ abstract class NowPlayingWidget : GlanceAppWidget() {
 	@Composable
 	abstract fun Content(
 		context: Context,
+		isLoading: Boolean,
 		isPlaying: Boolean,
 		title: String,
 		artist: String,
 		bitmap: Bitmap?
 	)
 
-	/**
-	 * Used to send pause/play/skip events.
-	 *
-	 * e.g. `.clickable(actionSendBroadcast(createMediaIntent(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)))`
-	 */
-	protected fun createMediaIntent(context: Context, keyCode: Int) =
-		Intent(Intent.ACTION_MEDIA_BUTTON).apply {
-			putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-			component = ComponentName(context, "androidx.media3.session.MediaButtonReceiver")
-		}
+	protected fun mediaCommand(keyCode: Int) = actionRunCallback<WidgetMediaCommandCallback>(
+		actionParametersOf(WidgetMediaCommandCallback.KEY_CODE to keyCode)
+	)
 
-	protected fun launchIntent(context: Context) = Intent().apply {
-		setClassName(context, "MainActivity")
-		action = Intent.ACTION_MAIN
-		addCategory(Intent.CATEGORY_LAUNCHER)
-		addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+	protected fun launchIntent(context: Context): Intent {
+		return context.packageManager.getLaunchIntentForPackage(context.packageName)!!.apply {
+			action = Intent.ACTION_MAIN
+			addCategory(Intent.CATEGORY_LAUNCHER)
+			addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+		}
 	}
 
 	private suspend fun fetchBitmap(context: Context, url: String?): Bitmap? {

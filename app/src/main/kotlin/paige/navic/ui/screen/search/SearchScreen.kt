@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,39 +43,36 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import paige.navic.R
-import paige.navic.di.LocalBottomBarScrollManager
-import paige.navic.di.LocalSizeClass
-import paige.navic.preferences.PreferenceManager
+import paige.navic.core.navigation.PersistentViewModelStoreOwner
+import paige.navic.core.navigation.Screen
+import paige.navic.database.entity.toQueueSong
 import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.DomainArtistListType
 import paige.navic.domain.model.DomainSong
-import paige.navic.domain.model.DomainSongCollection
-import paige.navic.domain.model.settings.BottomBarVisibilityMode
 import paige.navic.domain.model.settings.ListViewMode
-import paige.navic.playback.PlayerRepository
-import paige.navic.ui.component.common.ContentUnavailable
-import paige.navic.ui.component.common.ErrorBox
-import paige.navic.ui.component.dialog.DeleteDownloadTarget
-import paige.navic.ui.component.dialog.QueueDuplicateDialog
-import paige.navic.ui.component.dialog.ShareSheet
-import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
-import paige.navic.ui.component.layout.ArtGrid
-import paige.navic.ui.component.layout.RootBottomBar
-import paige.navic.ui.component.layout.artGridPlaceholder
-import paige.navic.ui.component.layout.horizontalSection
-import paige.navic.ui.core.UiState
+import paige.navic.domain.model.state.UiState
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Close
 import paige.navic.icons.outlined.History
-import paige.navic.ui.navigation.PersistentViewModelStoreOwner
-import paige.navic.ui.navigation.Screen
+import paige.navic.playback.PlayerRepository
+import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.component.common.ContentUnavailable
+import paige.navic.ui.component.common.ErrorBox
+import paige.navic.ui.component.layout.ArtGrid
+import paige.navic.ui.component.layout.RootBottomBarSpace
+import paige.navic.ui.component.layout.artGridPlaceholder
+import paige.navic.ui.component.layout.horizontalSection
 import paige.navic.ui.screen.album.component.AlbumListScreenGridItem
 import paige.navic.ui.screen.album.viewmodel.AlbumListViewModel
 import paige.navic.ui.screen.artist.ArtistListScreenGridItem
 import paige.navic.ui.screen.artist.viewmodel.ArtistListViewModel
+import paige.navic.ui.screen.library.dialog.LibraryDialog
+import paige.navic.ui.screen.library.dialog.LibraryDialogActions
+import paige.navic.ui.screen.library.dialog.LibraryDialogHost
+import paige.navic.ui.screen.library.dialog.LibraryDialogViewModel
 import paige.navic.ui.screen.search.component.SearchScreenChips
 import paige.navic.ui.screen.search.component.SearchScreenTopBar
 import paige.navic.ui.screen.search.viewmodel.SearchViewModel
@@ -107,19 +103,16 @@ fun SearchScreen(
 			koinInject<PersistentViewModelStoreOwner>()
 		}
 	)
-	val selectedSong by viewModel.selectedSong.collectAsStateWithLifecycle()
-	val selectedSongIsStarred by viewModel.selectedSongIsStarred.collectAsStateWithLifecycle()
-	val selectedSongRating by viewModel.selectedSongRating.collectAsStateWithLifecycle()
+	val dialogViewModel = koinViewModel<LibraryDialogViewModel>()
+	val dialog by dialogViewModel.dialog.collectAsStateWithLifecycle()
 
 	val artistListViewModel = koinViewModel<ArtistListViewModel> {
 		parametersOf(DomainArtistListType.AlphabeticalByName)
 	}
-	val artistListSelection by artistListViewModel.uiState.collectAsStateWithLifecycle()
 
 	val albumListViewModel = koinViewModel<AlbumListViewModel> {
 		parametersOf(DomainAlbumListType.AlphabeticalByName)
 	}
-	val albumListSelection by albumListViewModel.uiState.collectAsStateWithLifecycle()
 
 	val query = viewModel.searchQuery
 	val state by viewModel.searchState.collectAsStateWithLifecycle()
@@ -128,9 +121,16 @@ fun SearchScreen(
 	val player = koinInject<PlayerRepository>()
 
 	var selectedCategory by remember { mutableStateOf(SearchCategory.ALL) }
-	var songToQueue by remember { mutableStateOf<DomainSong?>(null) }
-	var shareId by remember { mutableStateOf<String?>(null) }
-	val downloadDeletionHandler = rememberDownloadDeletionHandler()
+
+	val queueSong: (DomainSong, Boolean) -> Unit = { song, playNext ->
+		if (player.checkDuplicate(song.id, preferenceManager)) {
+			dialogViewModel.show(LibraryDialog.QueueDuplicate(song, playNext))
+		} else if (playNext) {
+			player.playNextSingle(song.toQueueSong())
+		} else {
+			player.addToQueueSingle(song.toQueueSong())
+		}
+	}
 
 	val rootViewModel = koinViewModel<RootViewModel>()
 	LaunchedEffect(Unit) {
@@ -163,17 +163,7 @@ fun SearchScreen(
 				)
 			}
 		},
-		bottomBar = {
-			val sizeClass = LocalSizeClass.current
-			val scrollManager = LocalBottomBarScrollManager.current
-			val preferVisible =
-				preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens
-			if (!nested
-				|| (sizeClass.widthSizeClass < WindowWidthSizeClass.Medium && preferVisible)
-			) {
-				RootBottomBar(scrolled = scrollManager.isTriggered)
-			}
-		}
+		bottomBar = { RootBottomBarSpace() }
 	) { contentPadding ->
 		AnimatedContent(
 			state,
@@ -234,36 +224,13 @@ fun SearchScreen(
 									SongListScreenItem(
 										modifier = Modifier.animateItem(),
 										song = song,
-										selected = selectedSong == song,
-										starred = if (selectedSong == song) selectedSongIsStarred else song.starredAt != null,
-										rating = if (selectedSong == song) selectedSongRating else (song.userRating
-											?: 0),
-										onSelect = { viewModel.selectSong(song) },
-										onDeselect = { viewModel.clearSelectedSong() },
-										onSetStarred = { viewModel.starSelectedSong(it) },
-										onSetShareId = { shareId = it },
-										onPlayNext = {
-											if (player.checkDuplicate(song.id, preferenceManager)) {
-												songToQueue = song
-											} else {
-												player.playNextSingle(song)
-											}
+										onClick = { player.playNow(song.toQueueSong()) },
+										onLongClick = {
+											dialogViewModel.show(LibraryDialog.SongSheet(song))
 										},
-										onAddToQueue = {
-											if (player.checkDuplicate(song.id, preferenceManager)) {
-												songToQueue = song
-											} else {
-												player.addToQueueSingle(song)
-											}
-										},
-										onClick = { player.playNow(song) },
-										onSetRating = { viewModel.rateSelectedSong(it) },
-										download = download,
-										onDownload = { downloadManager.downloadSong(song.id) },
-										onCancelDownload = { downloadManager.cancelDownload(song.id) },
-										onDeleteDownload = {
-											downloadDeletionHandler.requestDelete(DeleteDownloadTarget.Single(song.id, song.title))
-										}
+										onPlayNext = { queueSong(song, true) },
+										onAddToQueue = { queueSong(song, false) },
+										download = download
 									)
 								}
 							}
@@ -279,20 +246,9 @@ fun SearchScreen(
 										.animateItem(fadeInSpec = null)
 										.width(150.dp),
 									album = album,
-									selected = album == albumListSelection.data?.selected,
-									starred = albumListSelection.data?.selected?.starredAt != null,
-									onSelect = {
-										albumListViewModel.selected = album
-									},
-									onDeselect = {
-										albumListViewModel.selected = null
-									},
-									onSetStarred = { albumListViewModel.starAlbum(it) },
-									onSetShareId = { },
-									onPlayNext = { player.playNext(album as DomainSongCollection) },
-									onAddToQueue = { player.appendQueue(album as DomainSongCollection) },
-									rating = albumListSelection.data?.selected?.userRating ?: 0,
-									onSetRating = { albumListViewModel.setRating(it) }
+									onLongClick = {
+										dialogViewModel.show(LibraryDialog.AlbumSheet(album))
+									}
 								)
 							}
 
@@ -307,17 +263,8 @@ fun SearchScreen(
 										.animateItem(fadeInSpec = null)
 										.width(150.dp),
 									artist = artist,
-									selected = artist == artistListSelection.data?.selected,
-									selectedArtistAlbums = emptyList(),
-									starred = artistListSelection.data?.selected?.starredAt != null,
-									onSelect = { artistListViewModel.selectArtist(artist) },
-									onDeselect = { artistListViewModel.clearSelection() },
-									onSetStarred = { artistListViewModel.starArtist(it) },
-									onPlayNext = { artistListViewModel.playArtistAlbumsNext(player) },
-									onAddToQueue = {
-										artistListViewModel.addArtistAlbumsToQueue(
-											player
-										)
+									onLongClick = {
+										dialogViewModel.show(LibraryDialog.ArtistSheet(artist))
 									}
 								)
 							}
@@ -372,16 +319,18 @@ fun SearchScreen(
 		}
 	}
 
-	QueueDuplicateDialog(
-		song = songToQueue,
-		onDismissRequest = { songToQueue = null }
-	)
-
-	ShareSheet(
-		id = shareId,
-		onDismissRequest = {
-			shareId = null
-			viewModel.clearSelectedSong()
-		}
+	LibraryDialogHost(
+		dialog = dialog,
+		onDismiss = dialogViewModel::dismiss,
+		onShow = dialogViewModel::show,
+		actions = LibraryDialogActions(
+			setAlbumStarred = { id, starred -> albumListViewModel.starAlbum(id, starred) },
+			setAlbumRating = { id, rating -> albumListViewModel.setRating(id, rating) },
+			setArtistStarred = { id, starred -> artistListViewModel.starArtist(id, starred) },
+			playArtistNext = { artistListViewModel.playArtistAlbumsNext(player, it) },
+			addArtistToQueue = { artistListViewModel.addArtistAlbumsToQueue(player, it) },
+			setSongStarred = { id, starred -> viewModel.starSong(id, starred) },
+			setSongRating = { id, rating -> viewModel.rateSong(id, rating) }
+		)
 	)
 }

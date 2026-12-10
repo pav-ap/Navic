@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -10,14 +10,19 @@ import androidx.compose.foundation.text.input.TextFieldState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.DomainRadio
-import paige.navic.ui.core.UiState
+import paige.navic.domain.model.state.UiState
 import paige.navic.ui.viewmodel.AsyncViewModel
 
 class RadioUpdateDialogViewModel(
 	private val initialRadio: DomainRadio,
-	private val sessionManager: SessionManager
-) : AsyncViewModel<Nothing?>(UiState.Success(null)) {
+	private val sessionManager: SessionManager,
+	snackBarManager: SnackBarManager
+) : AsyncViewModel<Nothing?>(
+	initialState = UiState.Success(null),
+	snackBarManager = snackBarManager
+) {
 	private val _events = Channel<Event>()
 	val events = _events.receiveAsFlow()
 

@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -10,6 +10,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -27,21 +28,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.preferences.PreferenceManager
+import paige.navic.core.common.compat.PlatformSupport
+import paige.navic.core.ui.component.backwardsCompatibleBlur
 import paige.navic.domain.model.lyrics.LyricsResult
+import paige.navic.domain.model.util.calculateWordProgress
 import paige.navic.playback.PlayerRepository
-import paige.navic.util.calculateWordProgress
+import paige.navic.preferences.PreferenceManager
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -124,6 +127,9 @@ fun LyricsScreenContent(
 		}
 	}
 
+	val blurSpec = if (PlatformSupport.SUPPORTS_COMPOSE_BLUR)
+		spring<Dp>(stiffness = Spring.StiffnessLow) else snap()
+
 	LazyColumn(
 		Modifier.fillMaxSize(),
 		state = listState,
@@ -185,7 +191,7 @@ fun LyricsScreenContent(
 					distance == 2 -> 3.dp
 					else -> 4.5.dp
 				},
-				animationSpec = spring(stiffness = Spring.StiffnessLow)
+				animationSpec = blurSpec
 			)
 
 			val highlight = if (isSelecting) isSelected else isActive
@@ -262,7 +268,7 @@ fun LyricsScreenContent(
 					}
 					.then(
 						if (lineBlurRadius > 0.dp && !isSelecting && preferenceManager.lyricsBlur) {
-							Modifier.blur(lineBlurRadius)
+							Modifier.backwardsCompatibleBlur(lineBlurRadius)
 						} else Modifier
 					)
 					.background(lineBackgroundColor, MaterialTheme.shapes.medium)

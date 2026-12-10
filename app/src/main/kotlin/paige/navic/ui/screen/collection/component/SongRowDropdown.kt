@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -14,14 +14,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.collections.immutable.persistentListOf
 import org.koin.compose.koinInject
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
 import paige.navic.database.entity.DownloadStatus
-import paige.navic.di.LocalNavStack
-import paige.navic.preferences.PreferenceManager
+import paige.navic.database.entity.toQueueSong
 import paige.navic.domain.model.DomainSong
 import paige.navic.playback.PlayerRepository
-import paige.navic.ui.component.dialog.QueueDuplicateDialog
+import paige.navic.ui.component.dialog.QueueDuplicateActionDialog
+import paige.navic.ui.component.dialog.rememberQueueDuplicateAction
 import paige.navic.ui.component.sheet.SongSheet
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.playlist.dialog.PlaylistUpdateDialog
 
 @Composable
@@ -46,11 +47,10 @@ fun CollectionDetailScreenSongRowDropdown(
 	onSetRating: (Int) -> Unit
 ) {
 	val player = koinInject<PlayerRepository>()
-	val preferenceManager = koinInject<PreferenceManager>()
 	val backStack = LocalNavStack.current
 	var playlistDialogShown by rememberSaveable { mutableStateOf(false) }
 
-	var isPlayNextPending by rememberSaveable { mutableStateOf<Boolean?>(null) }
+	val queueDuplicateAction = rememberQueueDuplicateAction(song)
 
 	if (expanded) {
 		val albumId = song.albumId
@@ -64,20 +64,12 @@ fun CollectionDetailScreenSongRowDropdown(
 			},
 			onShare = onShare,
 			onPlayNext = {
-				if (player.checkDuplicate(song.id, preferenceManager)) {
-					isPlayNextPending = true
-				} else {
-					onPlayNext()
-				}
+				queueDuplicateAction.request(playNext = true, action = onPlayNext)
 			},
 			onAddToQueue = {
-				if (player.checkDuplicate(song.id, preferenceManager)) {
-					isPlayNextPending = false
-				} else {
-					onAddToQueue()
-				}
+				queueDuplicateAction.request(playNext = false, action = onAddToQueue)
 			},
-			onInstantMix = { player.playInstantMix(song) },
+			onInstantMix = { player.playInstantMix(song.toQueueSong()) },
 			onTrackInfo = dropUnlessResumed {
 				backStack.add(Screen.SongDetailScreen(song.id, song.coverArtId))
 			},
@@ -114,15 +106,10 @@ fun CollectionDetailScreenSongRowDropdown(
 		)
 	}
 
-	QueueDuplicateDialog(
-		showDialog = isPlayNextPending != null,
-		onDismissRequest = {
-			isPlayNextPending = null
-			onDismissRequest()
-		},
-		onConfirm = {
-			if (isPlayNextPending == true) onPlayNext() else onAddToQueue()
-			isPlayNextPending = null
-		}
+	QueueDuplicateActionDialog(
+		action = queueDuplicateAction,
+		onPlayNext = onPlayNext,
+		onAddToQueue = onAddToQueue,
+		onDismissRequest = onDismissRequest
 	)
 }

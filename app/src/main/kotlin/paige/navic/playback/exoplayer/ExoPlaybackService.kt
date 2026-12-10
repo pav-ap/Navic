@@ -6,12 +6,17 @@
 
 package paige.navic.playback.exoplayer
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionToken
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import paige.navic.R
@@ -25,7 +30,9 @@ class ExoPlaybackService : MediaLibraryService(), KoinComponent {
 	override fun onCreate() {
 		super.onCreate()
 		stateHolder.onSessionReleased = { session ->
-			if (session in sessions) removeSession(session)
+			Handler(Looper.getMainLooper()).post {
+				if (session in sessions) removeSession(session)
+			}
 		}
 		stateHolder.initState()
 
@@ -57,5 +64,11 @@ class ExoPlaybackService : MediaLibraryService(), KoinComponent {
 		stateHolder.destroySession()
 		super.onDestroy()
 		stopSelf()
+	}
+
+	companion object {
+		fun newSessionToken(context: Context): SessionToken {
+			return SessionToken(context, ComponentName(context, ExoPlaybackService::class.java))
+		}
 	}
 }

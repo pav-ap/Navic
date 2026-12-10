@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
@@ -43,13 +44,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.di.LocalSizeClass
-import paige.navic.preferences.PreferenceManager
+import paige.navic.core.ui.component.StarredTitle
+import paige.navic.core.ui.modifier.shimmerLoading
+import paige.navic.designsystem.theme.LocalSizeClass
 import paige.navic.domain.model.settings.ListViewMode
+import paige.navic.domain.model.state.UiState
+import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
 import paige.navic.ui.component.common.ErrorBox
-import paige.navic.ui.core.UiState
-import paige.navic.ui.util.shimmerLoading
 
 @Composable
 fun ArtGrid(
@@ -98,7 +100,9 @@ fun ArtGridItem(
 	onLongClick: (() -> Unit)? = null,
 	coverArtId: String?,
 	coverVersion: String? = null,
+	isArtist: Boolean = false,
 	title: String,
+	starred: Boolean = false,
 	subtitle: String? = null,
 	playCount: Int? = null
 ) {
@@ -120,19 +124,25 @@ fun ArtGridItem(
 		CoverArt(
 			coverArtId = coverArtId,
 			coverVersion = coverVersion,
+			isArtist = isArtist,
 			contentDescription = title,
 			modifier = Modifier.fillMaxWidth(),
 			interactionSource = interactionSource
 		)
-		Text(
-			text = title,
-			style = MaterialTheme.typography.titleSmallEmphasized,
-			modifier = Modifier
-				.fillMaxWidth()
-				.padding(top = 6.dp),
-			maxLines = 2,
-			overflow = TextOverflow.Ellipsis
-		)
+		StarredTitle(
+			starred = starred,
+			modifier = Modifier.padding(top = 6.dp),
+			verticalAlignment = Alignment.Top
+		) {
+			Text(
+				text = title,
+				style = MaterialTheme.typography.titleSmallEmphasized,
+				modifier = Modifier
+					.weight(1f),
+				maxLines = 2,
+				overflow = TextOverflow.Ellipsis
+			)
+		}
 		subtitle?.let {
 			Text(
 				text = subtitle,

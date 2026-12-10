@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,6 +8,7 @@ package paige.navic.ui.screen.stats
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,8 +18,11 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -26,51 +30,49 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.toLowerCase
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.toImmutableList
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
+import paige.navic.core.common.util.toSummaryString
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.designsystem.theme.NavicTheme
-import paige.navic.di.LocalBottomBarScrollManager
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.DomainSongListType
-import paige.navic.domain.model.settings.BottomBarVisibilityMode
+import paige.navic.domain.model.settings.StatsCalculationMode
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.Headphones
 import paige.navic.icons.filled.Star
+import paige.navic.icons.outlined.Check
+import paige.navic.icons.outlined.MoreVert
 import paige.navic.icons.outlined.Note
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.layout.ArtCarousel
 import paige.navic.ui.component.layout.ArtCarouselItem
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.RootBottomBar
+import paige.navic.ui.component.layout.RootBottomBarSpace
 import paige.navic.ui.component.layout.RootTopBar
 import paige.navic.ui.component.sheet.ArtistSheet
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.stats.component.StatSummaryCard
 import paige.navic.ui.screen.stats.component.TopArtistItem
 import paige.navic.ui.screen.stats.viewmodel.StatisticsViewModel
-import paige.navic.util.toSummaryString
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -86,29 +88,67 @@ fun StatisticsScreen(
 
 	var selectedArtist by remember { mutableStateOf<DomainArtist?>(null) }
 
+	val topBarActions: @Composable RowScope.() -> Unit = {
+		Box {
+			var menuExpanded by rememberSaveable { mutableStateOf(false) }
+			IconButton(onClick = { menuExpanded = true }) {
+				Icon(
+					imageVector = Icons.Outlined.MoreVert,
+					contentDescription = stringResource(R.string.option_stats_calculation)
+				)
+			}
+			DropdownMenu(
+				expanded = menuExpanded,
+				onDismissRequest = { menuExpanded = false }
+			) {
+				StatsCalculationMode.entries.forEach { mode ->
+					val isSelected = preferenceManager.statsCalculationMode == mode
+					DropdownMenuItem(
+						text = {
+							val text = when (mode) {
+								StatsCalculationMode.Duration -> stringResource(R.string.option_stats_duration)
+								StatsCalculationMode.PlayCount -> stringResource(R.string.option_stats_play_count)
+							}
+							Text(
+								text = text,
+								fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+							)
+						},
+						trailingIcon = {
+							if (isSelected) {
+								Icon(
+									imageVector = Icons.Outlined.Check,
+									contentDescription = null
+								)
+							}
+						},
+						onClick = {
+							preferenceManager.statsCalculationMode = mode
+							menuExpanded = false
+						}
+					)
+				}
+			}
+		}
+	}
+
 	NavicTheme {
 		Scaffold(
 			topBar = {
 				if (!nested) {
 					RootTopBar(
 						title = { Text(stringResource(R.string.title_statistics)) },
-						scrollBehavior = scrollBehavior
+						scrollBehavior = scrollBehavior,
+						actions = topBarActions
 					)
 				} else {
-					NestedTopBar(title = { Text(stringResource(R.string.title_statistics)) })
+					NestedTopBar(
+						title = { Text(stringResource(R.string.title_statistics)) },
+						actions = topBarActions
+					)
 				}
 			},
-			bottomBar = {
-				val sizeClass = LocalSizeClass.current
-				val scrollManager = LocalBottomBarScrollManager.current
-				val preferVisible =
-					preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens
-				if (!nested
-					|| (sizeClass.widthSizeClass < WindowWidthSizeClass.Medium && preferVisible)
-				) {
-					RootBottomBar(scrolled = scrollManager.isTriggered)
-				}
-			}
+			bottomBar = { RootBottomBarSpace() }
 		) { contentPadding ->
 			if (state.isLoading) {
 				Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -184,8 +224,7 @@ fun StatisticsScreen(
 						StatSummaryCard(
 							color = color,
 							contentColor = contentColor,
-							label = stringResource(R.string.info_starred_songs)
-								.toLowerCase(LocalLocale.current),
+							label = stringResource(R.string.info_starred_songs),
 							value = starredSongs.count().toString(),
 							icon = {
 								Surface(
@@ -222,9 +261,21 @@ fun StatisticsScreen(
 						key = { it.artist.id },
 						span = { GridItemSpan(maxLineSpan) }
 					) { stats ->
-						val maxDuration = state.topArtists.firstOrNull()?.listeningTime?.inWholeMilliseconds?.toFloat() ?: 1f
-						val ratio = if (maxDuration > 0f) {
-							(stats.listeningTime.inWholeMilliseconds.toFloat() / maxDuration).coerceIn(0f, 1f)
+						val isDurationMode =
+							preferenceManager.statsCalculationMode == StatsCalculationMode.Duration
+						val maxVal = if (isDurationMode) {
+							state.topArtists.firstOrNull()?.listeningTime?.inWholeMilliseconds?.toFloat()
+								?: 1f
+						} else {
+							state.topArtists.firstOrNull()?.playCount?.toFloat() ?: 1f
+						}
+						val currentVal = if (isDurationMode) {
+							stats.listeningTime.inWholeMilliseconds.toFloat()
+						} else {
+							stats.playCount.toFloat()
+						}
+						val ratio = if (maxVal > 0f) {
+							(currentVal / maxVal).coerceIn(0f, 1f)
 						} else 0f
 						TopArtistItem(
 							stats = stats,

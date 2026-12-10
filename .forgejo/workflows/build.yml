@@ -28,13 +28,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ forgejo.workflow }}-${{ forgejo.ref }}
   cancel-in-progress: true
 
 jobs:
   build-android:
     name: Android
     runs-on: ubuntu-latest
+    # for now dont build for prs because it causes so many issues
+    if: ${{ forgejo.event_name != 'pull_request' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -46,12 +48,32 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.android/sdk
-          key: ${{ runner.os }}-sdk-${{ hashFiles('gradle/libs.versions.toml', 'vendor/androidx-media/libraries/decoder_ffmpeg/build.gradle.kts') }}
+          key: ${{ runner.os }}-v3-sdk-cmake-3.30.5-${{ hashFiles('gradle/libs.versions.toml', 'vendor/androidx-media/libraries/decoder_ffmpeg/build.gradle.kts') }}
+
+      - name: Resolve TagLib cache key
+        id: taglib-key
+        shell: bash
+        run: |
+          revision=$(git -C vendor/musikr/src/main/cpp/taglib rev-parse HEAD)
+          inputs_hash=$(sha256sum \
+            vendor/musikr/src/main/cpp/build_taglib.sh \
+            vendor/musikr/src/main/cpp/CMakeLists.txt \
+            vendor/musikr/src/main/cpp/android.toolchain.cmake \
+            vendor/musikr/build.gradle.kts \
+            gradle/libs.versions.toml | sha256sum | cut -c1-16)
+          echo "key=${{ runner.os }}-v3-taglib-${revision}-${inputs_hash}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore TagLib cache
+        id: taglib
+        uses: actions/cache/restore@v6
+        with:
+          path: vendor/musikr/src/main/cpp/taglib/pkg
+          key: ${{ steps.taglib-key.outputs.key }}
 
       - name: Resolve FFmpeg cache key
         id: ffmpeg-key
         run: |
-          echo "key=ffmpeg-v2-$(git -C vendor/androidx-media rev-parse HEAD)-$(git -C vendor/androidx-media/libraries/decoder_ffmpeg/src/main/jni/ffmpeg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "key=ffmpeg-v3-$(git -C vendor/androidx-media rev-parse HEAD)-$(git -C vendor/androidx-media/libraries/decoder_ffmpeg/src/main/jni/ffmpeg rev-parse HEAD)-${{ hashFiles('gradle/libs.versions.toml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore FFmpeg build
         id: ffmpeg
@@ -72,9 +94,19 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          key: ${{ runner.os }}-v2-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-
+            ${{ runner.os }}-v2-gradle-
+
+      - name: Configure Gradle
+        run: |
+          mkdir -p ~/.gradle
+          cat <<EOF >>~/.gradle/gradle.properties
+          org.gradle.daemon=false
+          org.gradle.vfs.watch=false
+          org.gradle.logging.stacktrace=all
+          EOF
+
 
       - name: Setup JDK
         uses: actions/setup-java@v6
@@ -87,30 +119,31 @@ jobs:
       - name: Setup Android SDK
         uses: https://github.com/android-actions/setup-android@v4
 
-      - name: Build with Gradle (release)
+      - name: Install CMake and NDK
+        run: sdkmanager "cmake;3.30.5" "ndk;28.2.13676358"
+
+      - name: Build with Gradle
         id: build_release
+        shell: bash
         if: ${{ (forgejo.event_name == 'push' || forgejo.event_name == 'workflow_dispatch') && env.SIGNING_KEY_ALIAS }}
         env:
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          SIGNING_STORE_FILE: ${{ github.workspace }}/release.keystore
+          SIGNING_STORE_FILE: ${{ forgejo.workspace }}/release.keystore
+          IS_RELEASE: ${{ startsWith(forgejo.ref, 'refs/tags/v') }}
         run: |
           echo "${{ secrets.KEYSTORE }}" | base64 -d > release.keystore
-          ./gradlew :app:packageDefaultRelease --stacktrace --no-daemon --no-watch-fs
-          mv app/build/outputs/apk/**/**/*.apk ./
-          ./gradlew :app:packageFdroidRelease --stacktrace --no-daemon --no-watch-fs
-          mv app/build/outputs/apk/**/**/*.apk ./
+          if [ "$IS_RELEASE" = true ] ; then
+            ./gradlew :app:packageDefaultRelease
+            mv app/build/outputs/apk/**/**/*.apk ./
+            ./gradlew :app:packageFdroidRelease
+            mv app/build/outputs/apk/**/**/*.apk ./
+          else
+            ./gradlew :app:packageDefaultCi
+            mv app/build/outputs/apk/**/**/*.apk ./
+          fi
           rm release.keystore
-
-      - name: Build with Gradle (debug)
-        id: build_debug
-        if: forgejo.event_name == 'pull_request' && forgejo.event.pull_request.head.repo.fork == true
-        run: |
-          ./gradlew :app:assembleDefaultDebug --stacktrace --no-daemon --no-watch-fs
-          mv app/build/outputs/apk/**/**/*.apk ./
-          ./gradlew :app:assembleFdroidDebug --stacktrace --no-daemon --no-watch-fs
-          mv app/build/outputs/apk/**/**/*.apk ./
 
       - name: Upload APK artifact
         uses: https://data.forgejo.org/forgejo/upload-artifact@v4
@@ -128,6 +161,13 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Save TagLib cache
+        uses: actions/cache/save@v6
+        if: steps.taglib.outputs.cache-hit != 'true'
+        with:
+          path: vendor/musikr/src/main/cpp/taglib/pkg
+          key: ${{ steps.taglib-key.outputs.key }}
 
       - name: Save FFmpeg build
         uses: actions/cache/save@v6
@@ -148,51 +188,40 @@ jobs:
           path: ~/.android/sdk
           key: ${{ steps.sdk.outputs.cache-primary-key }}
 
-  upload-artifacts-to-discord:
-    name: Upload Artifacts to Discord
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/bleeding-edge')
+  notify-discord:
+    name: Notify Discord
+    if: forgejo.event_name == 'push' && (forgejo.ref == 'refs/heads/master' || forgejo.ref == 'refs/heads/dev')
     needs: [ build-android ]
     runs-on: ubuntu-latest
     steps:
-      - name: Download Artifacts
-        uses: https://data.forgejo.org/forgejo/download-artifact@v4
-
-      - name: Post artifacts to Discord webhook
+      - name: Post build link to Discord
         shell: bash
         env:
+          FULL_MSG: ${{ forgejo.event.head_commit.message }}
           CI_BUILD_WEBHOOK: ${{ secrets.CI_BUILD_WEBHOOK }}
-          BLEEDING_EDGE_CI_WEBHOOK: ${{ secrets.BLEEDING_EDGE_CI_WEBHOOK }}
-          REF_NAME: ${{ github.ref_name }}
+          DEV_CI_WEBHOOK: ${{ secrets.DEV_CI_WEBHOOK }}
+          REF_NAME: ${{ forgejo.ref_name }}
         run: |
-          shopt -s nullglob globstar
-          
-          if [ "$REF_NAME" = "bleeding-edge" ] && [ -n "$BLEEDING_EDGE_CI_WEBHOOK" ]; then
-            WEBHOOK_URL="$BLEEDING_EDGE_CI_WEBHOOK"
+          if [ "$REF_NAME" = "dev" ] && [ -n "$DEV_CI_WEBHOOK" ]; then
+            WEBHOOK_URL="$DEV_CI_WEBHOOK"
           else
             WEBHOOK_URL="$CI_BUILD_WEBHOOK"
           fi
+          COMMIT_TITLE=$(printf '%s\n' "$FULL_MSG" | head -n 1 | sed 's/`/\\`/g')
 
-          files=()
-          i=1
-          for file in **/*.apk; do
-            files+=("-F file${i}=@${file}")
-            ((i++))
-          done
+          run_url="${{ forgejo.server_url }}/${{ forgejo.repository }}/actions/runs"
+          artifact_url="$run_url/${{ forgejo.run_id }}/artifacts/navic-release-android"
 
-          if (( ${#files[@]} == 0 )); then
-            echo "No files to upload"
-            exit 0
-          fi
+          # artifacts are public on codeberg, everyone can download them. even logged out. :)
+          content=$(printf 'Builds for [`%s`](<%s>)\n\n(`%s`) - `%s`\n%s' \
+            "${GITHUB_SHA:0:7}" "$run_url/${{ forgejo.run_number }}" "$REF_NAME" "$COMMIT_TITLE" "$artifact_url")
+          payload=$(jq -n --arg content "$content" '{content: $content}')
 
-          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-
-          payload=$(jq -n --arg content "Builds for [${GITHUB_SHA::7}](<$run_url>)" '{$content}')
-
-          curl -XPOST "$WEBHOOK_URL" -F "payload_json=$payload" "${files[@]}"
+          curl --fail -XPOST "$WEBHOOK_URL" -H 'Content-Type: application/json' -d "$payload"
 
   create-release:
     name: Create release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v')
     needs: [ build-android ]
     runs-on: ubuntu-latest
     steps:

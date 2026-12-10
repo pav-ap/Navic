@@ -1,36 +1,26 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.collection.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
@@ -39,20 +29,16 @@ import paige.navic.domain.manager.session.DownloadManager
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.DomainSongCollection
 import paige.navic.playback.PlayerRepository
+import paige.navic.ui.component.common.DownloadActionButton
+import paige.navic.ui.component.common.PlayButton
+import paige.navic.ui.component.common.ShuffleButton
 import paige.navic.ui.component.dialog.DeleteDownloadTarget
 import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
-import paige.navic.icons.Icons
-import paige.navic.icons.filled.Play
-import paige.navic.icons.outlined.Close
-import paige.navic.icons.outlined.Delete
-import paige.navic.icons.outlined.Download
-import paige.navic.icons.outlined.DownloadOff
-import paige.navic.icons.outlined.Shuffle
-import paige.navic.designsystem.theme.defaultFont
 
 @Composable
 fun CollectionDetailScreenHeadingRowButtons(
-	collection: DomainSongCollection
+	collection: DomainSongCollection,
+	showDownloadButton: Boolean = false
 ) {
 	val player = koinInject<PlayerRepository>()
 	val snackBarManager = koinInject<SnackBarManager>()
@@ -62,7 +48,7 @@ fun CollectionDetailScreenHeadingRowButtons(
 
 	val downloadStatus by downloadManager
 		.getCollectionDownloadStatus(collection.songs.map { it.id })
-		.collectAsState(initial = DownloadStatus.NOT_DOWNLOADED)
+		.collectAsStateWithLifecycle(initialValue = DownloadStatus.NOT_DOWNLOADED)
 
 	Row(
 		modifier = Modifier.padding(horizontal = 31.dp, vertical = 10.dp),
@@ -74,122 +60,71 @@ fun CollectionDetailScreenHeadingRowButtons(
 	) {
 		val buttonShape = CircleShape
 		val buttonHeight = 44.dp
-		OutlinedButton(
-			modifier = Modifier.size(width = 52.dp, height = buttonHeight),
-			onClick = {
-				player.setShuffle(true)
-				player.playNow(collection, collection.songs.indices.random())
-			},
-			shape = buttonShape,
-			contentPadding = PaddingValues(0.dp),
-			enabled = collection.songs.isNotEmpty()
-		) {
-			Icon(
-				Icons.Outlined.Shuffle,
-				contentDescription = stringResource(R.string.action_shuffle),
-				modifier = Modifier.size(24.dp)
+		if (showDownloadButton) {
+			ShuffleButton(
+				onClick = {
+					player.setShuffle(true)
+					player.playNow(collection, collection.songs.indices.random())
+				},
+				enabled = collection.songs.isNotEmpty(),
+				modifier = Modifier.size(width = 52.dp, height = buttonHeight),
+				showLabel = false,
+				shape = buttonShape,
+				contentPadding = PaddingValues(0.dp)
 			)
 		}
-		Button(
-			modifier = Modifier
-				.weight(1f)
-				.height(buttonHeight),
+		PlayButton(
 			onClick = {
 				player.setShuffle(false)
 				player.playNow(collection)
 			},
+			enabled = collection.songs.isNotEmpty(),
+			modifier = Modifier
+				.weight(1f)
+				.fillMaxWidth(),
 			shape = buttonShape,
-			enabled = collection.songs.isNotEmpty()
-		) {
-			Icon(
-				Icons.Filled.Play,
-				null,
+			iconSize = 25.dp,
+			iconPaddingEnd = 3.dp
+		)
+		if (!showDownloadButton) {
+			ShuffleButton(
+				onClick = {
+					player.setShuffle(true)
+					player.playNow(collection, collection.songs.indices.random())
+				},
+				enabled = collection.songs.isNotEmpty(),
 				modifier = Modifier
-					.size(25.dp)
-					.padding(end = 3.dp)
-			)
-			Text(
-				stringResource(R.string.action_play),
-				maxLines = 1,
-				autoSize = TextAutoSize.StepBased(
-					minFontSize = 1.sp,
-					maxFontSize = 15.sp
-				),
-				fontWeight = FontWeight.SemiBold,
-				fontFamily = defaultFont(round = 100f)
+					.weight(1f)
+					.fillMaxWidth(),
+				shape = buttonShape,
+				iconSize = 25.dp,
+				iconPaddingEnd = 3.dp
 			)
 		}
-		OutlinedButton(
-			modifier = Modifier.size(width = 52.dp, height = buttonHeight),
-			onClick = {
-				scope.launch {
-					when (downloadStatus) {
-						DownloadStatus.NOT_DOWNLOADED, DownloadStatus.FAILED -> {
-							downloadManager.downloadCollection(collection.songs.map { it.id })
-							snackBarManager.notify(R.string.notice_download_started)
-						}
-
-						DownloadStatus.DOWNLOADING -> {
-							downloadManager.cancelCollectionDownload(collection.songs.map { it.id })
-						}
-
-						DownloadStatus.DOWNLOADED -> {
-							downloadDeletionHandler.requestDelete(
-								target = DeleteDownloadTarget.Collection.of(collection),
-								notifySnackBar = true
-							)
-						}
+		if (showDownloadButton) {
+			DownloadActionButton(
+				status = downloadStatus,
+				enabled = collection.songs.isNotEmpty() ||
+					(downloadStatus == DownloadStatus.DOWNLOADED || downloadStatus == DownloadStatus.DOWNLOADING),
+				onDownload = {
+					scope.launch {
+						downloadManager.downloadCollection(collection.songs.map { it.id })
+						snackBarManager.notify(R.string.notice_download_started)
 					}
-				}
-			},
-			shape = buttonShape,
-			enabled = collection.songs.isNotEmpty() ||
-				(downloadStatus == DownloadStatus.DOWNLOADED || downloadStatus == DownloadStatus.DOWNLOADING),
-			contentPadding = PaddingValues(0.dp)
-		) {
-			when (downloadStatus) {
-				DownloadStatus.DOWNLOADING -> {
-					Box(contentAlignment = Alignment.Center) {
-						CircularProgressIndicator(
-							modifier = Modifier.size(24.dp),
-							strokeWidth = 2.dp,
-							color = MaterialTheme.colorScheme.primary
-						)
-						Icon(
-							imageVector = Icons.Outlined.Close,
-							contentDescription = "Cancel",
-							modifier = Modifier.size(12.dp),
-							tint = MaterialTheme.colorScheme.primary
-						)
-					}
-				}
-
-				DownloadStatus.DOWNLOADED -> {
-					Icon(
-						imageVector = Icons.Outlined.Delete,
-						contentDescription = stringResource(R.string.action_delete_download),
-						modifier = Modifier.size(24.dp),
-						tint = MaterialTheme.colorScheme.primary
+				},
+				onCancelDownload = {
+					downloadManager.cancelCollectionDownload(collection.songs.map { it.id })
+				},
+				onDeleteDownload = {
+					downloadDeletionHandler.requestDelete(
+						target = DeleteDownloadTarget.Collection.of(collection),
+						notifySnackBar = true
 					)
-				}
-
-				DownloadStatus.FAILED -> {
-					Icon(
-						imageVector = Icons.Outlined.DownloadOff,
-						contentDescription = stringResource(R.string.info_download_failed),
-						modifier = Modifier.size(24.dp),
-						tint = MaterialTheme.colorScheme.error
-					)
-				}
-
-				else -> {
-					Icon(
-						imageVector = Icons.Outlined.Download,
-						contentDescription = null,
-						modifier = Modifier.size(24.dp)
-					)
-				}
-			}
+				},
+				modifier = Modifier.size(width = 52.dp, height = buttonHeight),
+				shape = buttonShape,
+				cancelDescription = stringResource(R.string.action_cancel)
+			)
 		}
 	}
 }

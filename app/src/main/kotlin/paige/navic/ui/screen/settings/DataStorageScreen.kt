@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -55,40 +56,53 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import paige.navic.R
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
+import paige.navic.core.common.util.toFileSize
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListButton
+import paige.navic.core.ui.component.SegmentedListButtonDefaults
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.dialog.FormDialog
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.component.toolbar.NestedTopBarDefaults
+import paige.navic.designsystem.theme.LocalSizeClass
 import paige.navic.domain.manager.runtime.StorageManager
 import paige.navic.domain.manager.session.DownloadManager
+import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.SyncManager
+import paige.navic.domain.manager.session.isLocal
+import paige.navic.domain.manager.session.supportsDownloads
 import paige.navic.domain.model.settings.CoverArtQuality
 import paige.navic.domain.model.settings.DownloadStorage
 import paige.navic.domain.model.settings.OfflineMode
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.Offline
 import paige.navic.playback.exoplayer.impl.cache.StreamCacheManager
+import paige.navic.preferences.AccountSettings
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.HelpButton
-import paige.navic.ui.component.common.SegmentedListButton
-import paige.navic.ui.component.common.SegmentedListButtonDefaults
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
 import paige.navic.ui.component.dialog.BulkDownloadDialog
 import paige.navic.ui.component.dialog.BulkDownloadTarget
 import paige.navic.ui.component.dialog.DeleteDownloadTarget
-import paige.navic.ui.component.dialog.FormDialog
 import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.NestedTopBarDefaults
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.settings.component.SettingsChoiceItem
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 import paige.navic.ui.screen.settings.component.SettingsNavItem
+import paige.navic.ui.screen.settings.component.SettingsToggleItem
+import paige.navic.ui.screen.settings.dialog.ArtistMetadataProvidersSheet
 import paige.navic.ui.screen.settings.dialog.ConfirmDownloadDeletionSheet
 import paige.navic.ui.screen.settings.viewmodel.SettingsDataStorageViewModel
+import paige.navic.ui.theme.CoverArtColorCache
 import paige.navic.ui.util.label
-import paige.navic.util.toFileSize
 import kotlin.time.Clock
 import kotlin.time.Instant
+
+private val streamCacheLimits = listOf(512, 1024, 2048, 5120, 10240, 20480)
+private val transcodeCacheLimits = listOf(64, 128, 256, 512, 1024)
+
+private fun Int.cacheLimitLabel() = if (this >= 1024) "${this / 1024} GB" else "$this MB"
 
 @Composable
 fun SettingsDataStorageScreen() {
@@ -98,12 +112,17 @@ fun SettingsDataStorageScreen() {
 	val sizeClass = LocalSizeClass.current
 	val hideBack = sizeClass.widthSizeClass >= WindowWidthSizeClass.Medium
 	val preferenceManager = koinInject<PreferenceManager>()
+	val accountSettings = koinInject<AccountSettings>()
+	val sessionManager = koinInject<SessionManager>()
+	val showDownloads = sessionManager.supportsDownloads()
+	val showStreamCache = !sessionManager.isLocal()
 	val storageManager = koinInject<StorageManager>()
 	val streamCacheManager = koinInject<StreamCacheManager>()
 	val downloadManager = koinInject<DownloadManager>()
 	val scope = rememberCoroutineScope()
 	val imageLoader = koinInject<ImageLoader>()
 
+	val syncManager = koinInject<SyncManager>()
 	val syncState by viewModel.syncState.collectAsStateWithLifecycle()
 	val pendingActionCount by viewModel.pendingActionCount.collectAsStateWithLifecycle()
 	val downloadCount by viewModel.downloadCount.collectAsStateWithLifecycle(0)
@@ -111,9 +130,12 @@ fun SettingsDataStorageScreen() {
 
 	var showLibraryDownloadDialog by remember { mutableStateOf(false) }
 	var showConfirmDeletionDialog by rememberSaveable { mutableStateOf(false) }
+	var showArtistMetadataProvidersSheet by rememberSaveable { mutableStateOf(false) }
 	val downloadDeletionHandler = rememberDownloadDeletionHandler()
 	val isDownloadingLibrary by viewModel.isDownloadingLibrary.collectAsStateWithLifecycle()
 	val libraryDownloadProgress by viewModel.libraryDownloadProgress.collectAsStateWithLifecycle()
+	val downloadingSongs by downloadManager.progressBySong.collectAsStateWithLifecycle()
+	val isDownloading = isDownloadingLibrary || downloadingSongs.isNotEmpty()
 
 	val hasExternalStorage = remember { storageManager.isExternalStorageAvailable() }
 	var pendingDownloadStorage by remember { mutableStateOf<DownloadStorage?>(null) }
@@ -158,7 +180,7 @@ fun SettingsDataStorageScreen() {
 
 	@Composable
 	fun timeSinceLastSync(): String {
-		val time = preferenceManager.lastFullSyncTime
+		val time = accountSettings.lastFullSyncTime
 
 		if (time == 0L) return stringResource(R.string.info_sync_never)
 
@@ -242,22 +264,32 @@ fun SettingsDataStorageScreen() {
 				verticalArrangement = Arrangement.spacedBy(SettingsGroupDefaults.GapBetweenGroups)
 			) {
 				SettingsGroup(title = { Text(stringResource(R.string.title_network)) }) {
-					SettingsNavItem(
-						onClick = dropUnlessResumed { backStack.add(Screen.Settings.DownloadQuality) },
-						content = { Text(stringResource(R.string.title_download_quality)) },
-						supportingContent = { Text(stringResource(R.string.subtitle_download_quality)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 3)
-					)
+					val networkSettingsCount = 2 + (if (showDownloads) 2 else 0)
+					var networkSettingIndex = 0
+					if (showDownloads) {
+						SettingsNavItem(
+							onClick = dropUnlessResumed { backStack.add(Screen.Settings.DownloadQuality) },
+							content = { Text(stringResource(R.string.title_download_quality)) },
+							supportingContent = { Text(stringResource(R.string.subtitle_download_quality)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = networkSettingIndex++,
+								count = networkSettingsCount
+							)
+						)
 
-					SettingsChoiceItem(
-						choices = OfflineMode.entries.toImmutableList(),
-						selectedChoice = preferenceManager.offlineMode,
-						onChoiceSelected = { preferenceManager.offlineMode = it },
-						description = stringResource(R.string.subtitle_offline_mode),
-						content = { Text(stringResource(R.string.option_offline_mode)) },
-						label = { it.label() },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 3)
-					)
+						SettingsChoiceItem(
+							choices = OfflineMode.entries.toImmutableList(),
+							selectedChoice = preferenceManager.offlineMode,
+							onChoiceSelected = { preferenceManager.offlineMode = it },
+							description = stringResource(R.string.subtitle_offline_mode),
+							content = { Text(stringResource(R.string.option_offline_mode)) },
+							label = { it.label() },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = networkSettingIndex++,
+								count = networkSettingsCount
+							)
+						)
+					}
 
 					SettingsChoiceItem(
 						choices = CoverArtQuality.entries.toImmutableList(),
@@ -272,8 +304,37 @@ fun SettingsDataStorageScreen() {
 						},
 						content = { Text(stringResource(R.string.option_cover_art_quality)) },
 						label = { it.label() },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 3)
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = networkSettingIndex++,
+							count = networkSettingsCount
+						)
 					)
+
+					SegmentedListItem(
+						onClick = { showArtistMetadataProvidersSheet = true },
+						content = { Text(stringResource(R.string.title_artist_metadata_providers)) },
+						supportingContent = { Text(stringResource(R.string.subtitle_artist_metadata_providers)) },
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = networkSettingIndex,
+							count = networkSettingsCount
+						)
+					)
+				}
+
+				if (sessionManager.isLocal()) {
+					SettingsGroup(title = { Text(stringResource(R.string.subtitle_local_library)) }) {
+						SettingsNavItem(
+							onClick = dropUnlessResumed {
+								backStack.add(Screen.Settings.LocalLibrary)
+							},
+							content = { Text(stringResource(R.string.title_music_folders)) },
+							supportingContent = { Text(stringResource(R.string.subtitle_music_folders)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = 0,
+								count = 1
+							)
+						)
+					}
 				}
 
 				SettingsGroup(title = { Text(stringResource(R.string.title_sync_control)) }) {
@@ -310,6 +371,18 @@ fun SettingsDataStorageScreen() {
 						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
 					)
 
+					SettingsChoiceItem(
+						choices = (15L..120L step 15L).toImmutableList(),
+						content = { Text(stringResource(R.string.option_sync_interval)) },
+						label = { "$it minutes" },
+						selectedChoice = preferenceManager.syncIntervalMins,
+						onChoiceSelected = {
+							preferenceManager.syncIntervalMins = it
+							syncManager.reschedulePeriodicWork()
+						},
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
+					)
+
 					SegmentedListItem(
 						content = { Text(stringResource(R.string.option_pending_actions)) },
 						trailingContent = {
@@ -342,186 +415,295 @@ fun SettingsDataStorageScreen() {
 					)
 				}
 
-				SettingsGroup(title = { Text(stringResource(R.string.title_download_management)) }) {
-					SettingsChoiceItem(
-						choices = DownloadStorage.entries.toImmutableList(),
-						selectedChoice = preferenceManager.downloadStorage,
-						onChoiceSelected = { choice ->
-							if (choice != preferenceManager.downloadStorage) {
-								if (downloadCount > 0) {
-									pendingDownloadStorage = choice
-								} else {
-									preferenceManager.downloadStorage = choice
+				if (showDownloads) {
+					SettingsGroup(title = { Text(stringResource(R.string.title_download_management)) }) {
+						SettingsChoiceItem(
+							choices = DownloadStorage.entries.toImmutableList(),
+							selectedChoice = preferenceManager.downloadStorage,
+							onChoiceSelected = { choice ->
+								if (choice != preferenceManager.downloadStorage) {
+									if (downloadCount > 0) {
+										pendingDownloadStorage = choice
+									} else {
+										preferenceManager.downloadStorage = choice
+									}
 								}
-							}
-						},
-						description = if (preferenceManager.downloadStorage == DownloadStorage.External &&
-							!hasExternalStorage
-						) {
-							stringResource(R.string.subtitle_sd_card_unavailable)
-						} else {
-							stringResource(R.string.subtitle_download_location)
-						},
-						choiceEnabled = {
-							it != DownloadStorage.External || hasExternalStorage
-						},
-						content = { Text(stringResource(R.string.option_download_location)) },
-						label = { it.label() },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 3)
-					)
+							},
+							description = if (preferenceManager.downloadStorage == DownloadStorage.External &&
+								!hasExternalStorage
+							) {
+								stringResource(R.string.subtitle_sd_card_unavailable)
+							} else {
+								stringResource(R.string.subtitle_download_location)
+							},
+							choiceEnabled = {
+								it != DownloadStorage.External || hasExternalStorage
+							},
+							content = { Text(stringResource(R.string.option_download_location)) },
+							label = { it.label() },
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 4)
+						)
 
-					SegmentedListItem(
-						onClick = { showConfirmDeletionDialog = true },
-						content = { Text(stringResource(R.string.option_confirm_download_deletion)) },
-						supportingContent = { Text(stringResource(R.string.subtitle_confirm_download_deletion)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 3)
-					)
+						SettingsToggleItem(
+							checked = preferenceManager.pauseDownloadsOnMetered,
+							onCheckedChange = {
+								preferenceManager.pauseDownloadsOnMetered = it
+								downloadManager.applyDownloadConstraint()
+							},
+							content = { Text(stringResource(R.string.option_pause_downloads_on_metered)) },
+							supportingContent = {
+								Text(stringResource(R.string.subtitle_pause_downloads_on_metered))
+							},
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
+						)
 
-					SegmentedListItem(
-						onClick = {
-							if (!isDownloadingLibrary) {
-								showLibraryDownloadDialog = true
-							}
-						},
-						enabled = isReachable,
-						content = { Text(stringResource(R.string.title_library_download)) },
-						supportingContent = {
-							Column(Modifier.fillMaxWidth()) {
-								Text(
-									text = stringResource(
-										if (isDownloadingLibrary)
-											R.string.info_status_downloading
-										else R.string.info_library_download
+						SegmentedListItem(
+							onClick = { showConfirmDeletionDialog = true },
+							content = { Text(stringResource(R.string.option_confirm_download_deletion)) },
+							supportingContent = { Text(stringResource(R.string.subtitle_confirm_download_deletion)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 4)
+						)
+
+						SegmentedListItem(
+							onClick = {
+								if (!isDownloading) {
+									showLibraryDownloadDialog = true
+								}
+							},
+							enabled = isReachable,
+							content = { Text(stringResource(R.string.title_library_download)) },
+							supportingContent = {
+								Column(Modifier.fillMaxWidth()) {
+									Text(
+										text = stringResource(
+											if (isDownloading)
+												R.string.info_status_downloading
+											else R.string.info_library_download
+										)
 									)
-								)
-								AnimatedVisibility(
-									visible = isDownloadingLibrary,
-									enter = fadeIn() + expandVertically(clip = false),
-									exit = fadeOut() + shrinkVertically(clip = false)
-								) {
-									Column(
-										modifier = Modifier
-											.fillMaxWidth()
-											.padding(top = 12.dp)
+									AnimatedVisibility(
+										visible = isDownloading,
+										enter = fadeIn() + expandVertically(clip = false),
+										exit = fadeOut() + shrinkVertically(clip = false)
 									) {
-										Row(
-											modifier = Modifier.fillMaxWidth(),
-											horizontalArrangement = Arrangement.SpaceBetween,
-											verticalAlignment = Alignment.CenterVertically
+										Column(
+											modifier = Modifier
+												.fillMaxWidth()
+												.padding(top = 12.dp)
 										) {
-											Text(
-												text = stringResource(R.string.info_progress),
-												style = MaterialTheme.typography.labelMedium,
-												color = MaterialTheme.colorScheme.primary
-											)
-
-											Row(verticalAlignment = Alignment.CenterVertically) {
-												TextButton(
-													onClick = {
-														viewModel.cancelLibraryDownload()
-													},
-													contentPadding = PaddingValues(
-														horizontal = 8.dp,
-														vertical = 0.dp
-													),
-													modifier = Modifier.padding(end = 8.dp)
-												) {
-													Text(
-														stringResource(R.string.action_cancel_download),
-														style = MaterialTheme.typography.labelLarge,
-														color = MaterialTheme.colorScheme.error
-													)
-												}
-
+											Row(
+												modifier = Modifier.fillMaxWidth(),
+												horizontalArrangement = Arrangement.SpaceBetween,
+												verticalAlignment = Alignment.CenterVertically
+											) {
 												Text(
-													text = "${(smoothLibraryDownloadProgress * 100).toInt()}%",
+													text = stringResource(R.string.info_progress),
 													style = MaterialTheme.typography.labelMedium,
 													color = MaterialTheme.colorScheme.primary
 												)
+
+												Row(verticalAlignment = Alignment.CenterVertically) {
+													TextButton(
+														onClick = {
+															viewModel.cancelLibraryDownload()
+														},
+														contentPadding = PaddingValues(
+															horizontal = 8.dp,
+															vertical = 0.dp
+														),
+														modifier = Modifier.padding(end = 8.dp)
+													) {
+														Text(
+															stringResource(R.string.action_cancel_download),
+															style = MaterialTheme.typography.labelLarge,
+															color = MaterialTheme.colorScheme.error
+														)
+													}
+
+													Text(
+														text = "${(smoothLibraryDownloadProgress * 100).toInt()}%",
+														style = MaterialTheme.typography.labelMedium,
+														color = MaterialTheme.colorScheme.primary
+													)
+												}
+											}
+
+											LinearProgressIndicator(
+												progress = { smoothLibraryDownloadProgress },
+												modifier = Modifier
+													.fillMaxWidth()
+													.padding(top = 4.dp)
+											)
+
+											downloadingSongs.values.take(2).forEach { song ->
+												Text(
+													text = buildString {
+														append(song.label)
+														append(" · ")
+														append(song.bytes.toFileSize())
+														song.totalBytes?.let { total ->
+															append(" / ")
+															append(total.toFileSize())
+															if (song.estimated) append('~')
+														}
+													},
+													style = MaterialTheme.typography.labelSmall,
+													color = MaterialTheme.colorScheme.onSurfaceVariant,
+													maxLines = 1,
+													overflow = TextOverflow.Ellipsis,
+													modifier = Modifier
+														.fillMaxWidth()
+														.padding(top = 4.dp)
+												)
 											}
 										}
-
-										LinearProgressIndicator(
-											progress = { smoothLibraryDownloadProgress },
-											modifier = Modifier
-												.fillMaxWidth()
-												.padding(top = 4.dp)
-										)
 									}
 								}
-							}
-						},
-						trailingContent = offlineIcon,
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 3)
-					)
+							},
+							trailingContent = offlineIcon,
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = 4)
+						)
+					}
 				}
 				SettingsGroup(title = { Text(stringResource(R.string.title_storage_usage)) }) {
-					SegmentedListItem(
-						content = { Text(stringResource(R.string.option_downloaded_songs)) },
-						supportingContent = {
-							Text(
-								text = "${
-									pluralStringResource(
-										R.plurals.count_songs,
-										downloadCount,
-										downloadCount
-									)
-								} ($downloadsSizeMb) // $freeSpaceFormatted free"
+					val storageUsageCount =
+						1 + (if (showDownloads) 1 else 0) + (if (showStreamCache) 1 else 0)
+					var storageUsageIndex = 0
+					if (showDownloads) {
+						SegmentedListItem(
+							content = { Text(stringResource(R.string.option_downloaded_songs)) },
+							supportingContent = {
+								Text(
+									text = "${
+										pluralStringResource(
+											R.plurals.count_songs,
+											downloadCount,
+											downloadCount
+										)
+									} ($downloadsSizeMb) // $freeSpaceFormatted free"
+								)
+							},
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = storageUsageIndex++,
+								count = storageUsageCount
 							)
-						},
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 3)
-					)
+						)
+					}
 
 					SegmentedListItem(
 						content = { Text(stringResource(R.string.option_image_cache_size)) },
 						supportingContent = { Text(imageCacheSizeMb) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 3)
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = storageUsageIndex++,
+							count = storageUsageCount
+						)
 					)
 
-					SegmentedListItem(
-						content = { Text(stringResource(R.string.option_streaming_cache_size)) },
-						supportingContent = { Text(streamCacheSize) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 3)
-					)
+					if (showStreamCache) {
+						SegmentedListItem(
+							content = { Text(stringResource(R.string.option_streaming_cache_size)) },
+							supportingContent = { Text(streamCacheSize) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = storageUsageIndex,
+								count = storageUsageCount
+							)
+						)
+					}
+				}
+
+				if (showStreamCache) {
+					SettingsGroup(title = { Text(stringResource(R.string.title_cache)) }) {
+						SettingsChoiceItem(
+							choices = streamCacheLimits.toImmutableList(),
+							selectedChoice = preferenceManager.streamCacheMaxMb,
+							onChoiceSelected = { mb ->
+								preferenceManager.streamCacheMaxMb = mb
+								scope.launch(Dispatchers.IO) {
+									streamCacheManager.trim()
+									streamCacheSize = streamCacheManager.size.toFileSize()
+								}
+							},
+							closeOnChoiceSelected = true,
+							content = { Text(stringResource(R.string.option_streaming_cache_limit)) },
+							label = { it.cacheLimitLabel() },
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 2)
+						)
+
+						SettingsChoiceItem(
+							choices = transcodeCacheLimits.toImmutableList(),
+							selectedChoice = preferenceManager.transcodeCacheMaxMb,
+							onChoiceSelected = { mb ->
+								preferenceManager.transcodeCacheMaxMb = mb
+								scope.launch(Dispatchers.IO) {
+									streamCacheManager.trim()
+									streamCacheSize = streamCacheManager.size.toFileSize()
+								}
+							},
+							closeOnChoiceSelected = true,
+							content = { Text(stringResource(R.string.option_transcode_cache_limit)) },
+							label = { it.cacheLimitLabel() },
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 2)
+						)
+					}
 				}
 
 				SettingsGroup(title = { Text(stringResource(R.string.title_danger_zone)) }) {
+					val dangerCount =
+						3 + (if (showStreamCache) 1 else 0) + (if (showDownloads) 1 else 0)
+					var dangerIndex = 0
 					SegmentedListItem(
 						onClick = {
 							imageLoader.memoryCache?.clear()
+							CoverArtColorCache.clear()
 							scope.launch(Dispatchers.IO) {
 								imageLoader.diskCache?.clear()
 								imageCacheSizeMb = "0 MB"
 							}
 						},
 						content = { Text(stringResource(R.string.action_clear_image_cache)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 5),
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = dangerIndex++,
+							count = dangerCount
+						),
 						colors = SegmentedListItemDefaults.segmentedErrorColors()
 					)
-					SegmentedListItem(
-						onClick = {
-							scope.launch(Dispatchers.IO) {
-								streamCacheManager.clear()
-								streamCacheSize = "0 B"
-							}
-						},
-						content = { Text(stringResource(R.string.action_clear_stream_cache)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 5),
-						colors = SegmentedListItemDefaults.segmentedErrorColors()
-					)
-					SegmentedListItem(
-						onClick = {
-							downloadDeletionHandler.requestDelete(DeleteDownloadTarget.Library)
-						},
-						content = { Text(stringResource(R.string.action_clear_downloads)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 5),
-						colors = SegmentedListItemDefaults.segmentedErrorColors()
-					)
+					if (showStreamCache) {
+						SegmentedListItem(
+							onClick = {
+								scope.launch(Dispatchers.IO) {
+									streamCacheManager.clear()
+									streamCacheSize = "0 B"
+								}
+							},
+							content = { Text(stringResource(R.string.action_clear_stream_cache)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = dangerIndex++,
+								count = dangerCount
+							),
+							colors = SegmentedListItemDefaults.segmentedErrorColors()
+						)
+					}
+					if (showDownloads) {
+						SegmentedListItem(
+							onClick = {
+								downloadDeletionHandler.requestDelete(DeleteDownloadTarget.Library)
+							},
+							content = { Text(stringResource(R.string.action_clear_downloads)) },
+							shapes = SegmentedListItemDefaults.segmentedShapes(
+								index = dangerIndex++,
+								count = dangerCount
+							),
+							colors = SegmentedListItemDefaults.segmentedErrorColors()
+						)
+					}
 					SegmentedListItem(
 						onClick = viewModel::removeAllActions,
 						content = { Text(stringResource(R.string.action_clear_pending_actions)) },
 						supportingContent = { Text(stringResource(R.string.subtitle_clear_pending_sync_actions)) },
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = 5),
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = dangerIndex++,
+							count = dangerCount
+						),
 						colors = SegmentedListItemDefaults.segmentedErrorColors()
 					)
 					SegmentedListItem(
@@ -530,7 +712,10 @@ fun SettingsDataStorageScreen() {
 						content = { Text(stringResource(R.string.action_rebuild_database)) },
 						supportingContent = { Text(stringResource(R.string.subtitle_rebuild_database)) },
 						trailingContent = offlineIcon,
-						shapes = SegmentedListItemDefaults.segmentedShapes(index = 4, count = 5),
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = dangerIndex,
+							count = dangerCount
+						),
 						colors = SegmentedListItemDefaults.segmentedErrorColors()
 					)
 				}
@@ -541,5 +726,9 @@ fun SettingsDataStorageScreen() {
 	ConfirmDownloadDeletionSheet(
 		presented = showConfirmDeletionDialog,
 		onDismissRequest = { showConfirmDeletionDialog = false }
+	)
+	ArtistMetadataProvidersSheet(
+		presented = showArtistMetadataProvidersSheet,
+		onDismissRequest = { showArtistMetadataProvidersSheet = false }
 	)
 }

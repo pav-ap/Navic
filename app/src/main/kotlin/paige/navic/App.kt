@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -8,7 +8,9 @@ package paige.navic
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,9 +22,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.unveilIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -31,11 +35,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy.Companion.detailPane
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy.Companion.listPane
@@ -46,13 +53,16 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
@@ -68,33 +78,46 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.ui.NavDisplay.popTransitionSpec
 import androidx.navigation3.ui.NavDisplay.predictivePopTransitionSpec
 import androidx.navigation3.ui.NavDisplay.transitionSpec
-import androidx.navigationevent.NavigationEvent
 import androidx.savedstate.serialization.SavedStateConfiguration
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import org.koin.compose.koinInject
+import paige.navic.core.common.util.AppIntents
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.navigation.showsRootBottomBar
+import paige.navic.core.ui.component.ErrorCodeBlock
+import paige.navic.core.ui.component.SyncProgressBar
+import paige.navic.core.ui.component.dialog.AlertDialog
+import paige.navic.core.ui.component.snackbar.NavicSnackBar
+import paige.navic.core.ui.component.snackbar.SwipeableSnackBarHost
+import paige.navic.designsystem.theme.LocalSizeClass
 import paige.navic.designsystem.theme.NavicTheme
+import paige.navic.di.LocalBottomBarHeight
 import paige.navic.di.LocalBottomBarScrollManager
-import paige.navic.di.LocalNavStack
 import paige.navic.di.LocalSharedTransitionScope
-import paige.navic.di.LocalSizeClass
 import paige.navic.di.LocalSnackBarState
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.SessionState
+import paige.navic.domain.manager.session.SyncManager
 import paige.navic.domain.manager.ui.BottomBarScrollManager
 import paige.navic.domain.manager.ui.SnackBarManager
+import paige.navic.domain.model.settings.BottomBarVisibilityMode
 import paige.navic.domain.model.settings.ExplicitContentPlayback
+import paige.navic.domain.model.snackbars.SnackBarEvent
+import paige.navic.domain.server.ServerCommand
 import paige.navic.playback.PlayerRepository
+import paige.navic.playback.exoplayer.ExoStateHolder
 import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.component.dialog.QueueReplaceConfirmationDialog
+import paige.navic.ui.component.layout.RootBottomBar
 import paige.navic.ui.component.layout.SideBar
-import paige.navic.ui.component.sheet.ChangelogSheet
-import paige.navic.ui.component.snackbar.NavicSnackBar
-import paige.navic.ui.component.snackbar.SwipeableSnackBarHost
 import paige.navic.ui.navigation.BottomSheetSceneStrategy
 import paige.navic.ui.navigation.NowPlayingSceneStrategy
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.album.AlbumListScreen
 import paige.navic.ui.screen.artist.ArtistDetailScreen
 import paige.navic.ui.screen.artist.ArtistListScreen
@@ -109,7 +132,6 @@ import paige.navic.ui.screen.lyrics.LyricsScreen
 import paige.navic.ui.screen.nowPlaying.NowPlayingScreen
 import paige.navic.ui.screen.nowPlaying.PlaybackSpeedScreen
 import paige.navic.ui.screen.playlist.PlaylistListScreen
-import paige.navic.ui.screen.queue.QueueScreen
 import paige.navic.ui.screen.radio.RadioListScreen
 import paige.navic.ui.screen.search.SearchScreen
 import paige.navic.ui.screen.settings.AudioEffectsScreen
@@ -125,10 +147,12 @@ import paige.navic.ui.screen.settings.SettingsDataStorageScreen
 import paige.navic.ui.screen.settings.SettingsDeveloperScreen
 import paige.navic.ui.screen.settings.SettingsDownloadQualityScreen
 import paige.navic.ui.screen.settings.SettingsEqualizerScreen
+import paige.navic.ui.screen.settings.SettingsLocalLibraryScreen
 import paige.navic.ui.screen.settings.SettingsLogsScreen
 import paige.navic.ui.screen.settings.SettingsNowPlayingScreen
 import paige.navic.ui.screen.settings.SettingsPlaybackScreen
 import paige.navic.ui.screen.settings.SettingsScreen
+import paige.navic.ui.screen.settings.SettingsScrobblingScreen
 import paige.navic.ui.screen.settings.SettingsStreamingQualityScreen
 import paige.navic.ui.screen.settings.SettingsThemesScreen
 import paige.navic.ui.screen.share.ShareListScreen
@@ -138,6 +162,7 @@ import paige.navic.ui.screen.song.SongListScreen
 import paige.navic.ui.screen.starred.StarredScreen
 import paige.navic.ui.screen.stats.StatisticsScreen
 import paige.navic.ui.util.Material3Transitions
+import paige.navic.update.UpdateSupport
 
 @OptIn(ExperimentalSerializationApi::class)
 private val config = SavedStateConfiguration {
@@ -150,7 +175,9 @@ private val config = SavedStateConfiguration {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
-fun App() {
+fun App(
+	intentFlow: StateFlow<Intent?>? = (LocalActivity.current as? MainActivity)?.intentFlow
+) {
 	val density = LocalDensity.current
 	val activity = LocalActivity.current!!
 	val resources = LocalResources.current
@@ -159,21 +186,59 @@ fun App() {
 	val sizeClass = calculateWindowSizeClass(activity)
 	val sessionManager = koinInject<SessionManager>()
 	val preferenceManager = koinInject<PreferenceManager>()
+	val player = koinInject<PlayerRepository>()
+	val syncManager = koinInject<SyncManager>()
+
+	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
 
 	val sessionState by sessionManager.sessionState.collectAsStateWithLifecycle()
 	val backStack = rememberNavBackStack(
 		config, if (sessionState is SessionState.Unauthenticated) {
-			Screen.Login
+			Screen.Login()
 		} else {
 			Screen.Library()
 		}
 	)
 
+	val mainActivity = LocalActivity.current as? MainActivity
+	val activeIntentFlow = intentFlow ?: remember { MutableStateFlow(null) }
+	val currentIntent by activeIntentFlow.collectAsStateWithLifecycle()
+
+	LaunchedEffect(currentIntent, sessionState) {
+		val intent = currentIntent ?: return@LaunchedEffect
+
+		if (sessionState !is SessionState.Unauthenticated) {
+			val destination = intent.getStringExtra("destination")
+			when (destination) {
+				AppIntents.DESTINATION_ARTIST -> {
+					val id = intent.getStringExtra("id")!!
+					backStack.add(Screen.ArtistDetail(artist = id))
+				}
+
+				AppIntents.DESTINATION_PLAYLIST -> {
+					val id = intent.getStringExtra("id")!!
+					backStack.add(Screen.CollectionDetail(collectionId = id))
+				}
+			}
+		}
+
+		if (intent.getBooleanExtra(ExoStateHolder.EXTRA_OPEN_NOW_PLAYING, false)) {
+			if (sessionState !is SessionState.Unauthenticated) {
+				if (Screen.NowPlaying !in backStack) {
+					backStack.add(Screen.NowPlaying)
+				}
+				intent.removeExtra(ExoStateHolder.EXTRA_OPEN_NOW_PLAYING)
+				(activeIntentFlow as? MutableStateFlow<Intent?>)?.value = null
+				mainActivity?.intentFlow?.value = null
+			}
+		}
+	}
+
 	LaunchedEffect(sessionState) {
 		when (sessionState) {
 			is SessionState.Unauthenticated if backStack.lastOrNull() != Screen.Login -> {
 				backStack.clear()
-				backStack.add(Screen.Login)
+				backStack.add(Screen.Login())
 			}
 
 			is SessionState.Authenticated if backStack.lastOrNull() == Screen.Login -> {
@@ -185,29 +250,45 @@ fun App() {
 				backStack.clear()
 				backStack.add(Screen.Library())
 			}
+
 			else -> {}
 		}
 	}
 
 	val snackBarState = remember { SnackbarHostState() }
 	val snackBarManager = koinInject<SnackBarManager>()
+	var errorToShow by remember { mutableStateOf<Exception?>(null) }
 
 	LaunchedEffect(Unit) {
 		snackBarManager.events.collectLatest { event ->
-			val actionLabelRes = event.actionLabelRes
-			val actionLabel = actionLabelRes?.let { resources.getString(it) }
-			val duration = if (actionLabelRes != null) {
-				SnackbarDuration.Long
+			if (event is SnackBarEvent.Actionable) {
+				val actionLabelRes = event.actionLabelRes
+				val actionLabel = actionLabelRes?.let { resources.getString(it) }
+				val duration = if (actionLabelRes != null) {
+					SnackbarDuration.Long
+				} else {
+					SnackbarDuration.Short
+				}
+
+				val result = snackBarState.showSnackbar(
+					message = resources.getString(event.resource, *event.args.toTypedArray()),
+					actionLabel = actionLabel,
+					duration = duration
+				)
+				if (result == SnackbarResult.ActionPerformed) {
+					event.onAction?.invoke(context)
+				}
 			} else {
-				SnackbarDuration.Short
-			}
-			val result = snackBarState.showSnackbar(
-				message = resources.getString(event.resource, *event.args.toTypedArray()),
-				actionLabel = actionLabel,
-				duration = duration
-			)
-			if (result == SnackbarResult.ActionPerformed) {
-				event.onAction?.invoke(context)
+				if (event !is SnackBarEvent.Error) return@collectLatest
+
+				val result = snackBarState.showSnackbar(
+					message = resources.getString(R.string.info_error),
+					actionLabel = resources.getString(R.string.info_error_show),
+					duration = SnackbarDuration.Long
+				)
+				if (result == SnackbarResult.ActionPerformed) {
+					errorToShow = event.exception
+				}
 			}
 		}
 	}
@@ -227,24 +308,94 @@ fun App() {
 		}
 	}
 
+	// there's probably a better place to put this
+	LaunchedEffect(sessionManager.commandFlow) {
+		sessionManager.commandFlow?.commands?.collectLatest { command ->
+			when (command) {
+				is ServerCommand.DisplayMessage -> snackBarState.showSnackbar(
+					message = "Message from server: ${command.message}"
+				)
+
+				is ServerCommand.PlaybackCommand.Stop,
+				is ServerCommand.PlaybackCommand.Pause -> player.pause()
+
+				is ServerCommand.PlaybackCommand.Resume -> player.resume()
+				is ServerCommand.PlaybackCommand.Toggle -> player.togglePlay()
+				is ServerCommand.PlaybackCommand.PreviousTrack -> player.previous()
+				is ServerCommand.PlaybackCommand.NextTrack -> player.next()
+				is ServerCommand.PlaybackCommand.Seek -> player.seek(command.positionMs)
+			}
+		}
+	}
+
+	var bottomBarHeight by remember { mutableStateOf(0.dp) }
+	var nowPlayingExpanded by remember { mutableStateOf(false) }
+	val showBottomBar by remember(backStack, sizeClass, nowPlayingExpanded) {
+		derivedStateOf {
+			val allScreens =
+				preferenceManager.bottomBarVisibilityMode == BottomBarVisibilityMode.AllScreens
+			val nowPlayingIndex = backStack.indexOfLast { it == Screen.NowPlaying }
+			val shouldShow = if (nowPlayingIndex >= 0 && !nowPlayingExpanded) {
+				backStack.getOrNull(nowPlayingIndex - 1).showsRootBottomBar(allScreens)
+			} else {
+				backStack.lastOrNull().showsRootBottomBar(allScreens)
+			}
+			sizeClass.widthSizeClass < WindowWidthSizeClass.Medium && shouldShow
+		}
+	}
+
 	SharedTransitionLayout {
 		CompositionLocalProvider(
 			LocalNavStack provides backStack,
 			LocalSnackBarState provides snackBarState,
 			LocalSharedTransitionScope provides this@SharedTransitionLayout,
 			LocalBottomBarScrollManager provides scrollManager,
+			LocalBottomBarHeight provides if (showBottomBar) bottomBarHeight else 0.dp,
 			LocalSizeClass provides sizeClass
 		) {
 			NavicTheme {
-				Row(modifier = Modifier.fillMaxSize()) {
+				val pendingReplaceAction by player.pendingReplaceAction.collectAsStateWithLifecycle()
+
+				QueueReplaceConfirmationDialog(
+					action = pendingReplaceAction,
+					onDismissRequest = player::dismissReplaceQueueDialog,
+					onReplaceQueue = player::onConfirmReplaceQueue,
+					onPlayNext = player::onPlayNextForReplaceAction,
+					onAddToQueue = player::onAddToQueueForReplaceAction
+				)
+
+				errorToShow?.let { error ->
+					AlertDialog(
+						onDismissRequest = { errorToShow = null },
+						title = { Text(resources.getString(R.string.info_error)) },
+						text = { ErrorCodeBlock(error) },
+						confirmButton = {
+							TextButton(onClick = { errorToShow = null }) {
+								Text(resources.getString(R.string.action_ok))
+							}
+						}
+					)
+				}
+				Row(modifier = Modifier.fillMaxSize()) rowScope@{
 					if (sizeClass.widthSizeClass >= WindowWidthSizeClass.Medium
-						&& Screen.Login !in backStack
+						&& !backStack.any { it is Screen.Login }
 					) {
 						SideBar()
 					}
 					@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 					Scaffold(
 						modifier = Modifier.nestedScroll(scrollManager.connection),
+						topBar = {
+							SyncProgressBar(
+								modifier = Modifier.systemBarsPadding(),
+								visible = syncState.isSyncing && Screen.Settings.Root !in backStack,
+								progress = if (syncState.isSyncing) {
+									syncState.progress.takeIf { it > 0f }
+								} else {
+									null
+								}
+							)
+						},
 						snackbarHost = {
 							SwipeableSnackBarHost(hostState = snackBarState) { snackBarData, offset ->
 								NavicSnackBar(
@@ -254,76 +405,103 @@ fun App() {
 							}
 						}
 					) { _ ->
-						NavDisplay(
-							modifier = Modifier
-								.weight(1f)
-								.consumeWindowInsets(
-									WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+						Box(modifier = Modifier.fillMaxSize()) {
+							NavDisplay(
+								modifier = Modifier
+									.fillMaxSize()
+									.consumeWindowInsets(
+										WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+									),
+								backStack = backStack,
+								sceneStrategies = listOf(
+									remember {
+										NowPlayingSceneStrategy {
+											nowPlayingExpanded = it
+										}
+									},
+									remember { BottomSheetSceneStrategy() },
+									rememberListDetailSceneStrategy()
 								),
-							backStack = backStack,
-							sceneStrategies = listOf(
-								remember { NowPlayingSceneStrategy() },
-								remember { BottomSheetSceneStrategy() },
-								rememberListDetailSceneStrategy()
-							),
-							entryDecorators = listOf(
-								rememberSaveableStateHolderNavEntryDecorator(),
+								entryDecorators = listOf(
+									rememberSaveableStateHolderNavEntryDecorator(),
 
-								// makes it so that ViewModels get destroyed if their
-								// associated screen is removed from the back stack
-								//
-								// this might not always be desirable, so the
-								// `PersistentViewModelStoreOwner` class is used for
-								// certain ViewModels to work around this
-								rememberViewModelStoreNavEntryDecorator()
-							),
-							onBack = {
-								if (backStack.size >= 2) {
-									backStack.removeLastOrNull()
+									// makes it so that ViewModels get destroyed if their
+									// associated screen is removed from the back stack
+									//
+									// this might not always be desirable, so the
+									// `PersistentViewModelStoreOwner` class is used for
+									// certain ViewModels to work around this
+									rememberViewModelStoreNavEntryDecorator()
+								),
+								onBack = {
+									if (backStack.size >= 2) {
+										backStack.removeLastOrNull()
+									}
+								},
+								entryProvider = entryProvider(backStack),
+								sharedTransitionScope = this@SharedTransitionLayout,
+								transitionSpec = {
+									Material3Transitions.SharedXAxisEnterTransition(
+										density
+									) togetherWith Material3Transitions.SharedXAxisExitTransition(
+										density
+									)
+								},
+								popTransitionSpec = {
+									Material3Transitions.SharedXAxisPopEnterTransition(
+										density
+									) togetherWith Material3Transitions.SharedXAxisPopExitTransition(
+										density
+									)
+								},
+								predictivePopTransitionSpec = {// edge ->
+									if (preferenceManager.enablePredictiveBackAnimations) {
+										val multi =
+											1 // if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1
+										val enter = unveilIn()
+											.plus(scaleIn(initialScale = 0.25f))
+											.plus(
+												slideInHorizontally(
+													animationSpec = tween(
+														500,
+														easing = EaseOutQuart
+													),
+													initialOffsetX = { (-it * 25) * multi }
+												))
+										val exit = scaleOut(targetScale = 0.9f)
+											.plus(
+												slideOutHorizontally(
+													animationSpec = tween(
+														300,
+														easing = EaseOutQuart
+													),
+													targetOffsetX = { (it / 10) * multi }
+												))
+										enter togetherWith exit
+									} else {
+										ContentTransform(EnterTransition.None, ExitTransition.None)
+									}
 								}
-							},
-							entryProvider = entryProvider(backStack),
-							sharedTransitionScope = this@SharedTransitionLayout,
-							transitionSpec = {
-								Material3Transitions.SharedXAxisEnterTransition(
-									density
-								) togetherWith Material3Transitions.SharedXAxisExitTransition(
-									density
+							)
+							this@rowScope.AnimatedVisibility(
+								visible = showBottomBar,
+								modifier = Modifier.align(Alignment.BottomCenter),
+								enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it },
+								exit = ExitTransition.None
+							) {
+								RootBottomBar(
+									scrolled = scrollManager.isTriggered,
+									modifier = Modifier
+										.onSizeChanged {
+											bottomBarHeight = with(density) { it.height.toDp() }
+										}
 								)
-							},
-							popTransitionSpec = {
-								Material3Transitions.SharedXAxisPopEnterTransition(
-									density
-								) togetherWith Material3Transitions.SharedXAxisPopExitTransition(
-									density
-								)
-							},
-							predictivePopTransitionSpec = { edge ->
-								if (preferenceManager.enablePredictiveBackAnimations) {
-									val mult = if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1
-									val enter = unveilIn()
-										.plus(scaleIn(initialScale = 0.25f))
-										.plus(
-											slideInHorizontally(
-											animationSpec = tween(500, easing = EaseOutQuart),
-											initialOffsetX = { (-it * 25) * mult }
-										))
-									val exit = scaleOut(targetScale = 0.9f)
-										.plus(
-											slideOutHorizontally(
-											animationSpec = tween(300, easing = EaseOutQuart),
-											targetOffsetX = { (it / 10) * mult }
-										))
-									enter togetherWith exit
-								} else {
-									ContentTransform(EnterTransition.None, ExitTransition.None)
-								}
 							}
-						)
+						}
 					}
 				}
-				if (preferenceManager.checkForUpdates && !BuildConfig.FDROID) {
-					ChangelogSheet()
+				if (preferenceManager.checkForUpdates) {
+					UpdateSupport.Sheet()
 				}
 			}
 		}
@@ -370,7 +548,7 @@ private fun entryProvider(
 			GenreDetailScreen(key.genreName)
 		}
 		entry<Screen.SongList>(metadata = navtabMetadata) { key ->
-			SongListScreen(key.nested, key.listType)
+			SongListScreen(key.nested, key.listType, key.filters)
 		}
 
 		entry<Screen.RadioList>(metadata = navtabMetadata) { key ->
@@ -378,8 +556,8 @@ private fun entryProvider(
 		}
 
 		// misc
-		entry<Screen.Login> {
-			LoginScreen()
+		entry<Screen.Login> { key ->
+			LoginScreen(showAccounts = key.showAccounts)
 		}
 		entry<Screen.ImageView>(metadata = imageViewMetadata) { key ->
 			ImageViewScreen(
@@ -401,9 +579,6 @@ private fun entryProvider(
 			val playerState by player.uiState.collectAsStateWithLifecycle()
 			val song = playerState.currentSong
 			LyricsScreen(song)
-		}
-		entry<Screen.Queue>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
-			QueueScreen()
 		}
 		entry<Screen.PlaybackSpeed>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
 			PlaybackSpeedScreen()
@@ -469,6 +644,9 @@ private fun entryProvider(
 		entry<Screen.Settings.DataStorage>(metadata = detailPane("settings")) {
 			SettingsDataStorageScreen()
 		}
+		entry<Screen.Settings.LocalLibrary> {
+			SettingsLocalLibraryScreen()
+		}
 		entry<Screen.Settings.Fonts> {
 			FontsScreen()
 		}
@@ -486,6 +664,9 @@ private fun entryProvider(
 		}
 		entry<Screen.Settings.StreamingQuality> {
 			SettingsStreamingQualityScreen()
+		}
+		entry<Screen.Settings.Scrobbling> {
+			SettingsScrobblingScreen()
 		}
 		entry<Screen.Settings.DownloadQuality> {
 			SettingsDownloadQualityScreen()

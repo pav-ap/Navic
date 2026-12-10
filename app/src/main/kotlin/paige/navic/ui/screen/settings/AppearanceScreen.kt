@@ -1,12 +1,12 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.settings
 
-import androidx.appcompat.app.AppCompatDelegate
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,23 +29,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.collections.immutable.toImmutableList
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.component.toolbar.NestedTopBarDefaults
+import paige.navic.designsystem.theme.LocalSizeClass
 import paige.navic.domain.model.settings.AnimationStyle
 import paige.navic.domain.model.settings.MarqueeSpeed
 import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.NestedTopBarDefaults
-import paige.navic.ui.navigation.Screen
 import paige.navic.ui.screen.settings.component.SettingsChoiceItem
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
@@ -55,12 +55,15 @@ import paige.navic.ui.screen.settings.dialog.ArtworkShapeDialog
 import paige.navic.ui.screen.settings.dialog.GridSizeDialog
 import paige.navic.ui.screen.settings.dialog.GridSizePreview
 import paige.navic.ui.util.label
+import paige.navic.util.appLocale
+import paige.navic.util.getSupportedLocales
+import paige.navic.util.setAppLocale
 import java.util.Locale
+import java.util.Locale.getDefault
 
 @Composable
 fun SettingsAppearanceScreen() {
 	val preferenceManager = koinInject<PreferenceManager>()
-
 
 	val backStack = LocalNavStack.current
 	val sizeClass = LocalSizeClass.current
@@ -70,6 +73,11 @@ fun SettingsAppearanceScreen() {
 	var showArtworkShapeDialog by rememberSaveable { mutableStateOf(false) }
 	var showArtistImageShapeDialog by rememberSaveable { mutableStateOf(false) }
 	var showGridSizeDialog by rememberSaveable { mutableStateOf(false) }
+
+	val context = LocalContext.current
+	val languageTags = context.getSupportedLocales()
+		.map { it.toLanguageTag() }
+		.sortedBy { it.getLocalePrettyName() }
 
 	Scaffold(
 		topBar = {
@@ -94,22 +102,21 @@ fun SettingsAppearanceScreen() {
 				verticalArrangement = Arrangement.spacedBy(SettingsGroupDefaults.GapBetweenGroups)
 			) {
 				SettingsGroup {
-					val currentLanguage = AppCompatDelegate.getApplicationLocales()
-						.get(0)?.toLanguageTag()
+					val context = LocalContext.current
+					val activity = LocalActivity.current
+					val currentLanguage = context.appLocale()
 					SettingsChoiceItem(
 						content = { Text(stringResource(R.string.option_language)) },
-						choices = languageTags.toImmutableList(),
+						choices = (listOf(null) + languageTags).toImmutableList(),
 						selectedChoice = languageTags.find {
-							it != null && Locale.forLanguageTag(it).toLanguageTag() == currentLanguage
+							it != null && Locale.forLanguageTag(it)
+								.toLanguageTag() == currentLanguage
 						},
 						onChoiceSelected = { tag ->
-							AppCompatDelegate.setApplicationLocales(
-								if (tag == null) LocaleListCompat.getEmptyLocaleList()
-								else LocaleListCompat.forLanguageTags(tag)
-							)
+							activity?.let { setAppLocale(it, tag) }
 						},
 						label = { tag ->
-							tag?.let { Locale.forLanguageTag(it).getDisplayName(Locale.forLanguageTag(it)) }
+							tag?.getLocalePrettyName()
 								?: stringResource(R.string.option_system_default)
 						},
 						closeOnChoiceSelected = true,
@@ -289,10 +296,14 @@ fun SettingsAppearanceScreen() {
 	)
 }
 
-// keep in sync with the app's res/values-* folders
-private val languageTags = listOf<String?>(null) + listOf(
-	"en-US", "ar", "bg", "bn", "ca", "de", "de-CH", "el", "en-AU", "en-CA",
-	"en-GB", "es", "et", "fr", "in", "it", "iw", "ja", "ko", "la", "lv",
-	"nb-NO", "nl", "nn", "pl", "pt-BR", "ro", "ru", "sv", "ta", "tr", "uk",
-	"vi", "zh-CN", "zh-TW"
-)
+private fun String.getLocalePrettyName(): String {
+	return when (this) {
+		"qpv" -> "Viossa"
+		else -> Locale.forLanguageTag(this).getDisplayName(Locale.forLanguageTag(this))
+	}.replaceFirstChar {
+		if (it.isLowerCase())
+			it.titlecase(getDefault())
+		else
+			it.toString()
+	}
+}

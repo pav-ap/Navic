@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -16,18 +16,21 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import paige.navic.R
-import paige.navic.domain.model.snackbars.PlayerEvent
-import paige.navic.util.MiscUtils
+import paige.navic.domain.model.snackbars.SnackBarEvent
+import paige.navic.util.rebirth
+import kotlin.coroutines.cancellation.CancellationException
 
-class SnackBarManager {
-	private val _events = MutableSharedFlow<PlayerEvent>()
-	val events: SharedFlow<PlayerEvent> = _events.asSharedFlow()
+class SnackBarManager(
+	val context: Context
+) {
+	private val _events = MutableSharedFlow<SnackBarEvent>()
+	val events: SharedFlow<SnackBarEvent> = _events.asSharedFlow()
 
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 	fun notify(@StringRes resource: Int, vararg args: Any) {
 		scope.launch {
-			_events.emit(PlayerEvent(resource, args.toList()))
+			_events.emit(SnackBarEvent.Actionable(resource, args.toList()))
 		}
 	}
 
@@ -42,7 +45,7 @@ class SnackBarManager {
 	) {
 		scope.launch {
 			_events.emit(
-				PlayerEvent(
+				SnackBarEvent.Actionable(
 					resource = resource,
 					args = args.toList(),
 					actionLabelRes = actionLabelRes,
@@ -52,11 +55,25 @@ class SnackBarManager {
 		}
 	}
 
+	fun notifyError(
+		error: Exception
+	) {
+		if (error is CancellationException) return // doesn't really matter
+
+		scope.launch {
+			_events.emit(
+				SnackBarEvent.Error (
+					error
+				)
+			)
+		}
+	}
+
 	fun notifyRestartRequired() {
 		notifyWithAction(
 			resource = R.string.notice_restart_required,
 			actionLabelRes = R.string.action_restart,
-			onAction = { context -> MiscUtils.triggerRebirth(context) }
+			onAction = { context.rebirth() }
 		)
 	}
 }

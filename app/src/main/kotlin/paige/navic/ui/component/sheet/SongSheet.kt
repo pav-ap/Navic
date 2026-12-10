@@ -1,32 +1,24 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.component.sheet
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -38,23 +30,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.koinInject
 import paige.navic.R
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.MarqueeText
 import paige.navic.database.entity.DownloadStatus
 import paige.navic.designsystem.theme.NavicTheme
 import paige.navic.designsystem.theme.positive
-import paige.navic.di.LocalNavStack
 import paige.navic.domain.manager.playback.SleepTimerManager
 import paige.navic.domain.manager.playback.SleepTimerMode
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.canUserShare
 import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
+import paige.navic.domain.manager.session.supportsDownloads
+import paige.navic.domain.manager.session.supportsRatings
 import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.DomainSong
-import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.component.common.CoverArt
-import paige.navic.ui.component.common.MarqueeText
-import paige.navic.ui.component.common.RatingRow
-import paige.navic.ui.component.dialog.DeleteDownloadTarget
-import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.Star
 import paige.navic.icons.outlined.Album
@@ -73,13 +63,16 @@ import paige.navic.icons.outlined.QueuePlayNext
 import paige.navic.icons.outlined.Share
 import paige.navic.icons.outlined.Speed
 import paige.navic.icons.outlined.Star
-import paige.navic.ui.navigation.Screen
+import paige.navic.preferences.PreferenceManager
+import paige.navic.ui.component.common.CoverArt
+import paige.navic.ui.component.common.RatingRow
+import paige.navic.ui.component.dialog.DeleteDownloadTarget
+import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
 import paige.navic.ui.util.InlineExplicitIcon
 import paige.navic.ui.util.buildSongInfoString
 import paige.navic.ui.util.label
 import paige.navic.ui.util.rememberColorSchemeFromCoverArt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongSheet(
 	onDismissRequest: () -> Unit,
@@ -116,7 +109,6 @@ fun SongSheet(
 
 	val sleepTimerManager = koinInject<SleepTimerManager>()
 	val sleepTimerMode by sleepTimerManager.mode.collectAsStateWithLifecycle()
-	val contentPadding = PaddingValues(horizontal = 16.dp)
 
 	val downloadDeletionHandler = rememberDownloadDeletionHandler()
 
@@ -130,25 +122,10 @@ fun SongSheet(
 			trailingIconColor = MaterialTheme.colorScheme.onSurface,
 			headlineColor = MaterialTheme.colorScheme.onSurface
 		)
-		ModalBottomSheet(
+		ActionSheet(
 			onDismissRequest = onDismissRequest,
-			dragHandle = null,
 			containerColor = MaterialTheme.colorScheme.surface,
-			sheetState = rememberBottomSheetState(
-				initialValue = SheetValue.Hidden,
-				enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-			),
-			contentWindowInsets = {
-				BottomSheetDefaults.modalWindowInsets.add(
-					WindowInsets(
-						left = 8.dp,
-						right = 8.dp
-					)
-				)
-			}
 		) {
-			Spacer(Modifier.height(16.dp))
-
 			ListItem(
 				content = {
 					MarqueeText(
@@ -182,7 +159,7 @@ fun SongSheet(
 				},
 				colors = colors
 			)
-			if (rating != null && onSetRating != null && preferenceManager.enableRatings) {
+			if (rating != null && onSetRating != null && preferenceManager.enableRatings && sessionManager.supportsRatings()) {
 				RatingRow(
 					rating = rating,
 					setRating = onSetRating
@@ -193,297 +170,196 @@ fun SongSheet(
 			HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
 
 			Column(Modifier.verticalScroll(rememberScrollState())) {
-				if (onShare != null && sessionManager.canUserShare()) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_share)) },
-						leadingContent = { Icon(Icons.Outlined.Share, null) },
-						onClick = {
-							onShare()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
-					)
-				}
-
 				if (starred != null && onSetStarred != null) {
-					ListItem(
-						content = {
-							Text(stringResource(if (starred) R.string.action_remove_star else R.string.action_star))
-						},
-						leadingContent = {
-							Icon(if (starred) Icons.Filled.Star else Icons.Outlined.Star, null)
-						},
-						onClick = {
-							onSetStarred(!starred)
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = if (starred) Icons.Filled.Star else Icons.Outlined.Star,
+						label = stringResource(
+							if (starred) R.string.action_remove_star else R.string.action_star
+						),
+						onDismissRequest = onDismissRequest,
+						onClick = { onSetStarred(!starred) }
 					)
 				}
 
-				if (downloadStatus != null) {
+				if (onShare != null && sessionManager.canUserShare()) {
+					SheetActionItem(
+						icon = Icons.Outlined.Share,
+						label = stringResource(R.string.action_share),
+						onDismissRequest = onDismissRequest,
+						onClick = onShare
+					)
+				}
+
+				if (downloadStatus != null && sessionManager.supportsDownloads()) {
 					when (downloadStatus) {
-						DownloadStatus.DOWNLOADING -> {
-							ListItem(
-								content = { Text(stringResource(R.string.action_cancel_download)) },
-								leadingContent = { Icon(Icons.Outlined.Close, null) },
-								onClick = {
-									onCancelDownload?.invoke()
-									onDismissRequest()
-								},
-								colors = colors,
-								contentPadding = contentPadding
-							)
-						}
+						DownloadStatus.DOWNLOADING -> SheetActionItem(
+							icon = Icons.Outlined.Close,
+							label = stringResource(R.string.action_cancel_download),
+							onDismissRequest = onDismissRequest,
+							onClick = { onCancelDownload?.invoke() }
+						)
 
-						DownloadStatus.DOWNLOADED -> {
-							ListItem(
-								content = { Text(stringResource(R.string.action_delete_download)) },
-								leadingContent = { Icon(Icons.Outlined.Delete, null) },
-								onClick = {
-									downloadDeletionHandler.requestDelete(
-										target = DeleteDownloadTarget.Single(song.id, song.title),
-										onConfirmed = onDeleteDownload
-									)
-									onDismissRequest()
-								},
-								colors = colors,
-								contentPadding = contentPadding
-							)
-						}
+						DownloadStatus.DOWNLOADED -> SheetActionItem(
+							icon = Icons.Outlined.Delete,
+							label = stringResource(R.string.action_delete_download),
+							onDismissRequest = onDismissRequest,
+							onClick = {
+								downloadDeletionHandler.requestDelete(
+									target = DeleteDownloadTarget.Single(song.id, song.title),
+									onConfirmed = onDeleteDownload
+								)
+							},
+							dismissOnClick = false
+						)
 
-						DownloadStatus.FAILED -> {
-							ListItem(
-								content = {
-									Text(
-										text = stringResource(R.string.info_download_failed),
-										color = MaterialTheme.colorScheme.error
-									)
-								},
-								supportingContent = {
-									Text(
-										text = stringResource(R.string.info_click_to_retry),
-										color = MaterialTheme.colorScheme.error,
-										style = MaterialTheme.typography.labelSmall
-									)
-								},
-								leadingContent = {
-									Icon(
-										Icons.Outlined.DownloadOff,
-										null,
-										tint = MaterialTheme.colorScheme.error
-									)
-								},
-								onClick = {
-									onDownload?.invoke()
-									onDismissRequest()
-								},
-								colors = colors,
-								contentPadding = contentPadding
-							)
-						}
+						DownloadStatus.FAILED -> SheetActionItem(
+							icon = Icons.Outlined.DownloadOff,
+							label = stringResource(R.string.info_download_failed),
+							labelColor = MaterialTheme.colorScheme.error,
+							iconTint = MaterialTheme.colorScheme.error,
+							supportingContent = {
+								Text(
+									text = stringResource(R.string.info_click_to_retry),
+									color = MaterialTheme.colorScheme.error,
+									style = MaterialTheme.typography.labelSmall
+								)
+							},
+							onDismissRequest = onDismissRequest,
+							onClick = { onDownload?.invoke() }
+						)
 
-						else -> {
-							ListItem(
-								content = { Text(stringResource(R.string.action_download)) },
-								leadingContent = { Icon(Icons.Outlined.Download, null) },
-								onClick = {
-									onDownload?.invoke()
-									onDismissRequest()
-								},
-								colors = colors,
-								contentPadding = contentPadding
-							)
-						}
+						else -> SheetActionItem(
+							icon = Icons.Outlined.Download,
+							label = stringResource(R.string.action_download),
+							onDismissRequest = onDismissRequest,
+							onClick = { onDownload?.invoke() }
+						)
 					}
-				} else if (onDownload != null) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_download)) },
-						leadingContent = { Icon(Icons.Outlined.Download, null) },
-						onClick = {
-							onDownload()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+				} else if (onDownload != null && sessionManager.supportsDownloads()) {
+					SheetActionItem(
+						icon = Icons.Outlined.Download,
+						label = stringResource(R.string.action_download),
+						onDismissRequest = onDismissRequest,
+						onClick = { onDownload() }
 					)
 				}
 
 				if (onPlayNext != null) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_play_next)) },
-						leadingContent = { Icon(Icons.Outlined.QueuePlayNext, null) },
-						onClick = {
-							onPlayNext()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.QueuePlayNext,
+						label = stringResource(R.string.action_play_next),
+						onDismissRequest = onDismissRequest,
+						onClick = { onPlayNext() }
 					)
 				}
 
 				if (onAddToQueue != null) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_add_to_queue)) },
-						leadingContent = { Icon(Icons.Outlined.Queue, null) },
-						onClick = {
-							onAddToQueue()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.Queue,
+						label = stringResource(R.string.action_add_to_queue),
+						onDismissRequest = onDismissRequest,
+						onClick = { onAddToQueue() }
 					)
 				}
 
 				if (onInstantMix != null) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_instant_mix)) },
-						leadingContent = { Icon(Icons.Outlined.InstantMix, null) },
-						onClick = {
-							onInstantMix()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding,
+					SheetActionItem(
+						icon = Icons.Outlined.InstantMix,
+						label = stringResource(R.string.action_instant_mix),
+						onDismissRequest = onDismissRequest,
+						onClick = { onInstantMix() },
 						enabled = isReachable
 					)
 				}
 
 				if (onAddToPlaylist != null) {
-					ListItem(
-						content = {
-							Text(
-								stringResource(
-									if (isPlaylist)
-										R.string.action_add_to_another_playlist
-									else R.string.action_add_to_playlist
-								)
-							)
-						},
-						leadingContent = { Icon(Icons.Outlined.PlaylistAdd, null) },
-						onClick = {
-							onAddToPlaylist()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.PlaylistAdd,
+						label = stringResource(
+							if (isPlaylist) R.string.action_add_to_another_playlist
+							else R.string.action_add_to_playlist
+						),
+						onDismissRequest = onDismissRequest,
+						onClick = { onAddToPlaylist() }
 					)
 				}
 
 				if (onRemoveFromPlaylist != null && isPlaylist) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_remove_from_playlist)) },
-						leadingContent = { Icon(Icons.Outlined.PlaylistRemove, null) },
-						onClick = {
-							onRemoveFromPlaylist()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.PlaylistRemove,
+						label = stringResource(R.string.action_remove_from_playlist),
+						onDismissRequest = onDismissRequest,
+						onClick = { onRemoveFromPlaylist() }
 					)
 				}
 
 				if (onViewAlbum != null) {
-					ListItem(
-						content = {
-							Text(stringResource(R.string.action_view_album))
-						},
-						leadingContent = { Icon(Icons.Outlined.Album, null) },
-						onClick = {
-							onViewAlbum()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.Album,
+						label = stringResource(R.string.action_view_album),
+						onDismissRequest = onDismissRequest,
+						onClick = { onViewAlbum() }
 					)
 				}
 
 				if (onViewArtist != null) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_view_artist)) },
-						leadingContent = { Icon(Icons.Outlined.Artist, null) },
-						onClick = {
-							onViewArtist()
-							onDismissRequest()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.Artist,
+						label = stringResource(R.string.action_view_artist),
+						onDismissRequest = onDismissRequest,
+						onClick = { onViewArtist() }
 					)
 				}
 
 				if (showSleepTimer) {
 					val isEnabled = sleepTimerMode !is SleepTimerMode.Disabled
-					ListItem(
-						content = {
-							Text(
-								text = when (val mode = sleepTimerMode) {
-									is SleepTimerMode.Time -> stringResource(
-										R.string.action_sleep_timer_enabled,
-										sleepTimerManager.timeLeft?.label() ?: ""
-									)
-
-									is SleepTimerMode.Songs -> stringResource(
-										R.string.action_sleep_timer_songs_enabled,
-										mode.remaining
-									)
-
-									is SleepTimerMode.EndOfQueue -> stringResource(
-										R.string.action_sleep_timer_queue_enabled
-									)
-
-									else -> stringResource(R.string.action_sleep_timer)
-								},
-								color = if (isEnabled) MaterialTheme.colorScheme.positive else Color.Unspecified
+					SheetActionItem(
+						icon = Icons.Outlined.Bedtime,
+						label = when (val mode = sleepTimerMode) {
+							is SleepTimerMode.Time -> stringResource(
+								R.string.action_sleep_timer_enabled,
+								sleepTimerManager.timeLeft?.label() ?: ""
 							)
-						},
-						leadingContent = {
-							Icon(
-								imageVector = Icons.Outlined.Bedtime,
-								contentDescription = null,
-								tint = if (isEnabled) MaterialTheme.colorScheme.positive else MaterialTheme.colorScheme.onSurfaceVariant
+
+							is SleepTimerMode.Songs -> stringResource(
+								R.string.action_sleep_timer_songs_enabled,
+								mode.remaining
 							)
+
+							is SleepTimerMode.EndOfQueue -> stringResource(
+								R.string.action_sleep_timer_queue_enabled
+							)
+
+							else -> stringResource(R.string.action_sleep_timer)
 						},
-						onClick = {
-							onSleepTimer?.invoke()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+						labelColor = if (isEnabled) MaterialTheme.colorScheme.positive else Color.Unspecified,
+						iconTint = if (isEnabled) MaterialTheme.colorScheme.positive else MaterialTheme.colorScheme.onSurfaceVariant,
+						onDismissRequest = onDismissRequest,
+						onClick = { onSleepTimer?.invoke() },
+						dismissOnClick = false
 					)
 				}
 
 				if (showPlaybackSpeed) {
-					ListItem(
-						content = {
-							Text(
-								stringResource(R.string.option_playback_speed)
-							)
-						},
-						leadingContent = {
-							Icon(
-								Icons.Outlined.Speed,
-								null
-							)
-						},
-						onClick = dropUnlessResumed {
-							onPlaybackSpeed?.invoke()
-						},
-						colors = colors,
-						contentPadding = contentPadding
+					SheetActionItem(
+						icon = Icons.Outlined.Speed,
+						label = stringResource(R.string.option_playback_speed),
+						onDismissRequest = onDismissRequest,
+						onClick = dropUnlessResumed { onPlaybackSpeed?.invoke() },
+						dismissOnClick = false
 					)
 				}
 
 				if (onTrackInfo != null) {
-					ListItem(
-						content = { Text(stringResource(R.string.action_track_info)) },
-						leadingContent = { Icon(Icons.Outlined.Info, null) },
+					SheetActionItem(
+						icon = Icons.Outlined.Info,
+						label = stringResource(R.string.action_track_info),
+						onDismissRequest = onDismissRequest,
 						onClick = {
 							onDismissRequest()
 							onTrackInfo()
 						},
-						colors = colors,
-						contentPadding = contentPadding
+						dismissOnClick = false
 					)
 				}
 			}

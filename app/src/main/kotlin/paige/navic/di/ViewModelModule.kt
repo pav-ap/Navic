@@ -1,28 +1,31 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.di
 
 import org.koin.android.ext.koin.androidApplication
+import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import paige.navic.domain.model.DomainAlbumListType
 import paige.navic.domain.model.DomainArtistListType
 import paige.navic.domain.model.DomainFilter
+import paige.navic.domain.model.DomainPlaylistListType
 import paige.navic.domain.model.DomainSongListType
 import paige.navic.playback.PlayerRepository
+import paige.navic.playback.exoplayer.ExoPlaybackService
 import paige.navic.ui.component.dialog.DeletionViewModel
-import paige.navic.ui.component.sheet.ChangelogViewModel
 import paige.navic.ui.screen.album.viewmodel.AlbumListViewModel
 import paige.navic.ui.screen.artist.viewmodel.ArtistDetailViewModel
 import paige.navic.ui.screen.artist.viewmodel.ArtistListViewModel
 import paige.navic.ui.screen.chat.viewmodel.ChatViewModel
 import paige.navic.ui.screen.collection.viewmodel.CollectionDetailViewModel
 import paige.navic.ui.screen.genre.viewmodel.GenreListViewModel
+import paige.navic.ui.screen.library.dialog.LibraryDialogViewModel
 import paige.navic.ui.screen.login.viewmodel.LoginViewModel
 import paige.navic.ui.screen.lyrics.viewmodel.LyricsScreenViewModel
 import paige.navic.ui.screen.nowPlaying.viewmodel.NowPlayingViewModel
@@ -34,7 +37,10 @@ import paige.navic.ui.screen.radio.viewmodel.RadioCreateDialogViewModel
 import paige.navic.ui.screen.radio.viewmodel.RadioListViewModel
 import paige.navic.ui.screen.radio.viewmodel.RadioUpdateDialogViewModel
 import paige.navic.ui.screen.search.viewmodel.SearchViewModel
+import paige.navic.ui.screen.settings.NavtabsConfigStore
+import paige.navic.ui.screen.settings.viewmodel.ArtistMetadataProvidersViewModel
 import paige.navic.ui.screen.settings.viewmodel.CoverArtProvidersViewModel
+import paige.navic.ui.screen.settings.viewmodel.FontsViewModel
 import paige.navic.ui.screen.settings.viewmodel.LyricsPriorityViewModel
 import paige.navic.ui.screen.settings.viewmodel.NavtabsViewModel
 import paige.navic.ui.screen.settings.viewmodel.SettingsDataStorageViewModel
@@ -44,28 +50,34 @@ import paige.navic.ui.screen.song.viewmodel.SongDetailViewModel
 import paige.navic.ui.screen.song.viewmodel.SongListViewModel
 import paige.navic.ui.screen.stats.viewmodel.StatisticsViewModel
 import paige.navic.ui.viewmodel.RootViewModel
-import paige.navic.util.network.NavicDnsResolver
+import paige.navic.util.network.NavicAddressHelper
 
 val viewModelModule = module {
+	singleOf(::NavtabsConfigStore)
 	single<PlayerRepository> {
 		PlayerRepository(
 			application = androidApplication(),
 			stateRepository = get(),
+			queueRepository = get(),
 			songRepository = get(),
 			albumDao = get(),
 			downloadManager = get(),
 			sessionManager = get(),
 			preferenceManager = get(),
-			snackBarManager = get(),
+			notifier = get(),
 			audioGainManager = get(),
 			streamCacheManager = get(),
-			connectivityManager = get()
+			connectivityManager = get(),
+			playbackThread = get(),
+			castController = get(),
+			sessionToken = ExoPlaybackService.newSessionToken(androidApplication()),
+			playbackSignals = get()
 		)
 	}
-	single<NavicDnsResolver> {
-		NavicDnsResolver(
-			preferenceManager = get(),
-			settings = get(),
+	single<NavicAddressHelper> {
+		NavicAddressHelper(
+			accountSettings = get(),
+			accountStore = get(),
 			connectivityManager = get()
 		)
 	}
@@ -94,6 +106,7 @@ val viewModelModule = module {
 		PlaylistUpdateDialogViewModel(
 			songIds = songIds,
 			playlistToExclude = playlistToExclude,
+			playlistDao = get(),
 			sessionManager = get(),
 			snackBarManager = get()
 		)
@@ -105,7 +118,8 @@ val viewModelModule = module {
 			initialFilters = params.getOrNull<Set<DomainFilter>>(),
 			repository = get(),
 			sessionManager = get(),
-			preferenceManager = get()
+			preferenceManager = get(),
+			snackBarManager = get()
 		)
 	}
 	viewModel { params ->
@@ -115,7 +129,7 @@ val viewModelModule = module {
 			repository = get(),
 			sessionManager = get(),
 			preferenceManager = get(),
-			reachability = get()
+			snackBarManager = get()
 		)
 	}
 	viewModel { params ->
@@ -125,7 +139,8 @@ val viewModelModule = module {
 			repository = get(),
 			albumDao = get(),
 			sessionManager = get(),
-			preferenceManager = get()
+			preferenceManager = get(),
+			snackBarManager = get()
 		)
 	}
 	viewModelOf(::SearchViewModel)
@@ -135,10 +150,22 @@ val viewModelModule = module {
 	viewModel { params ->
 		RadioUpdateDialogViewModel(
 			initialRadio = params.get(),
-			sessionManager = get()
+			sessionManager = get(),
+			snackBarManager = get()
 		)
 	}
-	viewModelOf(::PlaylistListViewModel)
+	viewModel { params ->
+		PlaylistListViewModel(
+			initialListType = params.getOrNull<DomainPlaylistListType>(),
+			initialFilters = params.getOrNull<Set<DomainFilter>>(),
+			repository = get(),
+			sessionManager = get(),
+			preferenceManager = get(),
+			m3uPlaylistPersistence = get(),
+			snackBarManager = get()
+		)
+	}
+	viewModelOf(::LibraryDialogViewModel)
 	viewModelOf(::QueueViewModel)
 	viewModelOf(::ShareListViewModel)
 	viewModelOf(::DeletionViewModel)
@@ -159,14 +186,13 @@ val viewModelModule = module {
 			repository = get(),
 			songRepository = get(),
 			albumRepository = get(),
+			playlistRepository = get(),
 			sessionManager = get(),
-			snackBarManager = get(),
-			reachability = get()
+			snackBarManager = get()
 		)
 	}
 	viewModelOf(::SongDetailViewModel)
 	viewModelOf(::SettingsDataStorageViewModel)
-	viewModelOf(::ChangelogViewModel)
 	viewModel { params ->
 		NowPlayingViewModel(
 			player = params.get(),
@@ -175,9 +201,11 @@ val viewModelModule = module {
 	}
 	viewModelOf(::NavtabsViewModel)
 	viewModelOf(::CoverArtProvidersViewModel)
+	viewModelOf(::ArtistMetadataProvidersViewModel)
 	viewModelOf(::LyricsPriorityViewModel)
 	viewModelOf(::RootViewModel)
 	viewModelOf(::StatisticsViewModel)
 	viewModelOf(::ChatViewModel)
 	viewModelOf(::LoginViewModel)
+	viewModelOf(::FontsViewModel)
 }

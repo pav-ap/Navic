@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -17,6 +17,10 @@ fun DomainPlaylistListType.toSqlQuery(
 ): RoomRawQuery {
 	val whereClauses = mutableListOf<String>()
 	val args = mutableListOf<Any>()
+
+	if (filters.contains(DomainFilter.Starred)) {
+		whereClauses.add("starredAt IS NOT NULL")
+	}
 
 	if (filters.contains(DomainFilter.Downloaded)) {
 		whereClauses.add(
@@ -42,6 +46,7 @@ fun DomainPlaylistListType.toSqlQuery(
 
 	var orderBy = when (this) {
 		DomainPlaylistListType.Name -> "name COLLATE NOCASE ASC"
+		DomainPlaylistListType.DateModified -> "modifiedAt DESC"
 		DomainPlaylistListType.DateAdded -> "createdAt DESC"
 		DomainPlaylistListType.Duration -> "duration DESC"
 		DomainPlaylistListType.Random -> "RANDOM()"

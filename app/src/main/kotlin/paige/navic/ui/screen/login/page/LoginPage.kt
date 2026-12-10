@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,24 +60,25 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.navigation.Screen.Library
+import paige.navic.core.ui.component.SegmentedListButton
+import paige.navic.core.ui.component.dialog.FormDialog
+import paige.navic.core.ui.component.toolbar.TopBarButton
 import paige.navic.designsystem.theme.defaultFont
-import paige.navic.di.LocalNavStack
 import paige.navic.di.LocalSnackBarState
 import paige.navic.domain.manager.runtime.PermissionManager
 import paige.navic.domain.manager.session.LoginManager
+import paige.navic.domain.model.state.LoginEvent
+import paige.navic.domain.model.state.LoginField
+import paige.navic.domain.model.state.UiState
 import paige.navic.domain.server.AuthMethod
+import paige.navic.domain.server.ServerType
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.ArrowBack
 import paige.navic.icons.outlined.Error
 import paige.navic.ui.component.common.ErrorBox
-import paige.navic.ui.component.common.SegmentedListButton
-import paige.navic.ui.component.dialog.FormDialog
-import paige.navic.ui.component.layout.TopBarButton
-import paige.navic.ui.core.LoginEvent
-import paige.navic.ui.core.LoginField
-import paige.navic.ui.core.UiState
-import paige.navic.ui.navigation.Screen
-import paige.navic.ui.navigation.Screen.Library
 import paige.navic.ui.screen.login.component.LoginScreenFields
 
 @Composable
@@ -86,8 +89,15 @@ fun LoginPage(
 ) {
 	val viewModel = koinInject<LoginManager>()
 
+	DisposableEffect(Unit) {
+		onDispose { viewModel.cancelLogin() }
+	}
+
 	LaunchedEffect(authMethod) {
-		viewModel.selectAuthMethod(authMethod)
+		when (authMethod) {
+			AuthMethod.ApiKey -> viewModel.selectAuthMethod(AuthMethod.ApiKey)
+			else -> viewModel.selectAuthMethod(AuthMethod.Token)
+		}
 	}
 
 	val formState by viewModel.formState.collectAsStateWithLifecycle()
@@ -155,12 +165,14 @@ fun LoginPage(
 						LoginField.Instance -> instanceFocusRequester.requestFocus()
 						LoginField.Username -> usernameFocusRequester.requestFocus()
 						LoginField.Password -> passwordFocusRequester.requestFocus()
+						LoginField.LocalFolders -> Unit
 					}
 				}
 
 				is LoginEvent.Error -> {
 					errorState = event.error
 				}
+
 				else -> {}
 			}
 		}
@@ -169,138 +181,154 @@ fun LoginPage(
 	Scaffold(
 		modifier = modifier,
 		topBar = {
-			LargeFlexibleTopAppBar(
-				title = {
-					Text(
-						text = stringResource(R.string.action_log_in),
-						style = MaterialTheme.typography.headlineMedium,
-						fontFamily = defaultFont(round = 100f)
-					)
-				},
-				subtitle = {
-					Crossfade(targetState = viewModel.authMethod) { state ->
-						val label = when (state) {
-							AuthMethod.Jellyfin -> stringResource(R.string.info_login_description_jellyfin)
-							else -> stringResource(R.string.info_login_description)
-						}
-						Text(label)
-					}
-				},
-				navigationIcon = {
-					TopBarButton(
-						modifier = Modifier.padding(horizontal = 12.dp),
-						onClick = onNavigateBack
-					) {
-						Icon(
-							imageVector = Icons.Outlined.ArrowBack,
-							contentDescription = stringResource(R.string.action_navigate_back)
+			Box(
+				modifier = Modifier.fillMaxWidth(),
+				contentAlignment = Alignment.TopCenter
+			) {
+				LargeFlexibleTopAppBar(
+					modifier = Modifier
+						.widthIn(max = 600.dp)
+						.fillMaxWidth(),
+					title = {
+						Text(
+							text = stringResource(R.string.action_log_in),
+							style = MaterialTheme.typography.headlineMedium,
+							fontFamily = defaultFont(round = 100f)
 						)
-					}
-				},
-				scrollBehavior = scrollBehavior
-			)
+					},
+					subtitle = {
+						Crossfade(targetState = viewModel.serverType) { state ->
+							val label = if (state == ServerType.JELLYFIN) {
+								stringResource(R.string.info_login_description_jellyfin)
+							} else {
+								stringResource(R.string.info_login_description)
+							}
+							Text(label)
+						}
+					},
+					navigationIcon = {
+						TopBarButton(
+							modifier = Modifier.padding(horizontal = 12.dp),
+							onClick = {
+								viewModel.cancelLogin()
+								onNavigateBack()
+							}
+						) {
+							Icon(
+								imageVector = Icons.Outlined.ArrowBack,
+								contentDescription = stringResource(R.string.action_navigate_back)
+							)
+						}
+					},
+					scrollBehavior = scrollBehavior
+				)
+			}
 		}
 	) { innerPadding ->
-		Column(
+		Box(
 			modifier = Modifier
-				.fillMaxSize()
 				.padding(innerPadding)
 				.consumeWindowInsets(innerPadding)
-				.imePadding(),
-			horizontalAlignment = Alignment.CenterHorizontally,
-			verticalArrangement = Arrangement.spacedBy(6.dp)
+				.fillMaxWidth(),
+			contentAlignment = Alignment.TopCenter
 		) {
 			Column(
 				modifier = Modifier
-					.weight(1f)
-					.verticalScroll(rememberScrollState())
+					.widthIn(max = 600.dp)
+					.fillMaxSize()
+					.imePadding(),
+				horizontalAlignment = Alignment.CenterHorizontally,
+				verticalArrangement = Arrangement.spacedBy(6.dp)
 			) {
-				val spatialSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-				val effectSpec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
-				AnimatedContent(
-					errorState != null,
+				Column(
 					modifier = Modifier
-						.fillMaxWidth()
-						.padding(horizontal = 16.dp),
-					transitionSpec = {
-						(fadeIn(
-							animationSpec = effectSpec
-						) + scaleIn(
-							initialScale = 0.8f,
-							animationSpec = spatialSpec
-						)) togetherWith (fadeOut(
-							animationSpec = effectSpec
-						) + scaleOut(
-							animationSpec = spatialSpec
-						))
-					}
+						.weight(1f)
+						.verticalScroll(rememberScrollState())
 				) {
-					if (it) {
-						errorState?.let { ex ->
-							ErrorBox(
-								UiState.Error(ex, null),
-								padding = PaddingValues(0.dp),
-								modifier = Modifier.fillMaxWidth(),
-								bottomPadding = 8.dp
-							)
+					val spatialSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+					val effectSpec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
+					AnimatedContent(
+						errorState != null,
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(horizontal = 16.dp),
+						transitionSpec = {
+							(fadeIn(
+								animationSpec = effectSpec
+							) + scaleIn(
+								initialScale = 0.8f,
+								animationSpec = spatialSpec
+							)) togetherWith (fadeOut(
+								animationSpec = effectSpec
+							) + scaleOut(
+								animationSpec = spatialSpec
+							))
+						}
+					) {
+						if (it) {
+							errorState?.let { ex ->
+								ErrorBox(
+									UiState.Error(ex, null),
+									padding = PaddingValues(0.dp),
+									modifier = Modifier.fillMaxWidth(),
+									bottomPadding = 8.dp
+								)
+							}
 						}
 					}
+
+					LoginScreenFields(
+						isBusy = isBusy,
+						instanceState = instanceState,
+						instanceError = formState.instanceError,
+						instanceFocusRequester = instanceFocusRequester,
+						authMethod = viewModel.authMethod,
+						serverType = viewModel.serverType,
+						onAuthMethodChange = viewModel::selectAuthMethod,
+						usernameState = usernameState,
+						usernameError = formState.usernameError,
+						usernameFocusRequester = usernameFocusRequester,
+						passwordState = passwordState,
+						passwordError = formState.passwordError,
+						passwordFocusRequester = passwordFocusRequester,
+						onLogin = login
+					)
+
+					Spacer(Modifier.height(12.dp))
+
+					Text(
+						text = stringResource(R.string.option_connection_options),
+						color = MaterialTheme.colorScheme.primary,
+						textDecoration = TextDecoration.Underline,
+						modifier = Modifier
+							.padding(horizontal = 16.dp)
+							.clickable(onClick = dropUnlessResumed {
+								backStack.lastOrNull()?.let {
+									if (it is Screen.Login) {
+										backStack.add(Screen.Settings.ConnectionOptions)
+										focusManager.clearFocus(true)
+									}
+								}
+							})
+					)
 				}
 
-				LoginScreenFields(
-					isBusy = isBusy,
-					instanceState = instanceState,
-					instanceError = formState.instanceError,
-					instanceFocusRequester = instanceFocusRequester,
-					authMethod = viewModel.authMethod,
-					supportsApiKeyAuthentication = viewModel.supportsApiKeyAuthentication,
-					onAuthMethodChange = viewModel::selectAuthMethod,
-					usernameState = usernameState,
-					usernameError = formState.usernameError,
-					usernameFocusRequester = usernameFocusRequester,
-					passwordState = passwordState,
-					passwordError = formState.passwordError,
-					passwordFocusRequester = passwordFocusRequester,
-					onLogin = login
-				)
-
-				Spacer(Modifier.height(12.dp))
-
-				Text(
-					text = stringResource(R.string.option_connection_options),
-					color = MaterialTheme.colorScheme.primary,
-					textDecoration = TextDecoration.Underline,
+				Column(
 					modifier = Modifier
 						.padding(horizontal = 16.dp)
-						.clickable(onClick = dropUnlessResumed {
-							backStack.lastOrNull()?.let {
-								if (it is Screen.Login) {
-									backStack.add(Screen.Settings.ConnectionOptions)
-									focusManager.clearFocus(true)
-								}
-							}
-						})
-				)
-			}
-
-			Column(
-				modifier = Modifier
-					.widthIn(max = 600.dp)
-					.padding(horizontal = 16.dp)
-					.padding(bottom = 8.dp)
-			) {
-				Button(
-					modifier = Modifier.fillMaxWidth(),
-					onClick = {
-						login()
-					},
-					enabled = !isBusy,
-					shape = CircleShape
+						.padding(bottom = 8.dp)
 				) {
-					Text(
-						text = stringResource(R.string.action_log_in),
-						fontFamily = defaultFont(100)
-					)
+					Button(
+						modifier = Modifier.fillMaxWidth(),
+						onClick = login,
+						enabled = !isBusy,
+						shape = CircleShape
+					) {
+						Text(
+							text = stringResource(R.string.action_log_in),
+							fontFamily = defaultFont(100)
+						)
+					}
 				}
 			}
 		}

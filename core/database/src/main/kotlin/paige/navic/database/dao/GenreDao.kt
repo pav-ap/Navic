@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -14,12 +14,15 @@ import androidx.room3.Query
 import androidx.room3.RawQuery
 import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
+import paige.navic.core.common.util.Logger
 import paige.navic.database.entity.GenreEntity
 import paige.navic.database.relation.GenreWithCovers
-import paige.navic.util.Logger
 
 @Dao
 interface GenreDao {
+	@Query("SELECT * FROM GenreEntity ORDER BY genreName COLLATE NOCASE")
+	suspend fun getAllGenres(): List<GenreEntity>
+
 	@RawQuery
 	fun getGenresByQuery(query: RoomRawQuery): PagingSource<Int, GenreWithCovers>
 

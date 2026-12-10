@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -10,8 +10,7 @@ import io.ktor.client.request.forms.FormBuilder
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
-import org.overviewproject.mime_types.MimeTypeDetector
-import java.io.ByteArrayInputStream
+import paige.navic.util.imageContentType
 
 data class CoverArtImage(
 	val bytes: ByteArray,
@@ -43,22 +42,8 @@ interface CoverArtUploader {
 	suspend fun upload(image: CoverArtImage): String
 }
 
-object MimeTypeUtils {
-	private val detector = MimeTypeDetector()
-
-	fun detectFromMagic(byteArray: ByteArray): String? {
-		return detector.detectMimeType("filename", ByteArrayInputStream(byteArray))
-	}
-}
-
 fun ByteArray.toCoverArtImage(): CoverArtImage? {
-	val mimetype = MimeTypeUtils.detectFromMagic(
-		this.slice(0..2048).toByteArray()
-	)?.split("/")?.takeIf { it.size > 1 }
-
-	val contentType = mimetype?.let {
-		ContentType(mimetype[0], mimetype[1])
-	} ?: return null
+	val contentType = imageContentType() ?: return null
 
 	return CoverArtImage(
 		bytes = this,

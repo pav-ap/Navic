@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -25,23 +25,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import paige.navic.core.common.util.Logger
 import paige.navic.database.dao.DownloadDao
 import paige.navic.database.dao.SongDao
 import paige.navic.database.entity.DownloadEntity
 import paige.navic.database.entity.DownloadStatus
+import paige.navic.domain.download.DownloadProgress
+import paige.navic.domain.download.DownloadingSong
 import paige.navic.domain.manager.runtime.NotificationIds
 import paige.navic.domain.manager.runtime.NotificationManager
 import paige.navic.domain.manager.runtime.StorageManager
 import paige.navic.domain.model.settings.DownloadStorage
-import paige.navic.util.Logger
 import paige.navic.domain.work.DownloadMigrationWorker
 import paige.navic.domain.work.DownloadWorker
 import paige.navic.domain.work.WorkKeys
 import paige.navic.domain.work.WorkNames
+import paige.navic.preferences.PreferenceManager
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -51,19 +55,29 @@ class DownloadManager(
 	private val storageManager: StorageManager,
 	private val notificationManager: NotificationManager,
 	private val sessionManager: SessionManager,
+	private val preferenceManager: PreferenceManager,
+	private val downloadProgress: DownloadProgress,
 	context: Context
-) {
+) : DownloadState {
 	private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 	private val workManager = WorkManager.getInstance(context)
 
 	val allDownloads = downloadDao.getAllDownloads().map { it.toImmutableList() }
+	val progressBySong: StateFlow<Map<String, DownloadingSong>> = downloadProgress.progress
 	val downloadCount = downloadDao.getDownloadsCount()
 	val downloadSize = downloadDao.getDownloadedFilePathsFlow().map { paths ->
 		paths.sumOf { storageManager.getFileSize(it) }
 	}.flowOn(Dispatchers.IO)
 
-	val downloadedSongs: StateFlow<Map<String, String>>
+	override val downloadedSongs: StateFlow<Map<String, String>>
 		field = MutableStateFlow(emptyMap())
+
+	// downloads fetched through a transcode quality; a null isOriginal is treated as unknown
+	override val transcodedDownloads: StateFlow<Set<String>>
+		field = MutableStateFlow(emptySet())
+
+	val unavailableSongs: StateFlow<Set<String>>
+		field = MutableStateFlow(emptySet())
 
 	val isDownloadingLibrary: StateFlow<Boolean>
 		field = MutableStateFlow(false)
@@ -76,6 +90,13 @@ class DownloadManager(
 			downloadDao.getDownloadedEntitiesFlow().collectLatest { downloads ->
 				downloadedSongs.value = downloads
 					.associate { it.songId to it.filePath!! }
+				transcodedDownloads.value = downloads
+					.filter { it.isOriginal == false }
+					.mapTo(mutableSetOf()) { it.songId }
+				unavailableSongs.value = downloads
+					.filter { it.filePath?.let { path -> !File(path).exists() } == true }
+					.map { it.songId }
+					.toSet()
 			}
 		}
 
@@ -109,11 +130,15 @@ class DownloadManager(
 		}
 	}
 
-	suspend fun getDownloadedFilePath(songId: String): String? {
-		return downloadDao.getDownloadById(songId)?.filePath
+	override suspend fun getDownloadedFilePath(songId: String): String? {
+		return downloadDao.getDownloadById(songId)?.filePath?.takeIf { File(it).exists() }
 	}
 
-	fun getCoverArtFile(coverArtId: String): File? {
+	override suspend fun awaitLoaded() {
+		allDownloads.first()
+	}
+
+	override fun getCoverArtFile(coverArtId: String): File? {
 		return storageManager.getCoverArtFile(coverArtId)
 	}
 
@@ -175,10 +200,15 @@ class DownloadManager(
 	}
 
 	private fun enqueueWorker() {
+		val networkType = if (preferenceManager.pauseDownloadsOnMetered) {
+			NetworkType.UNMETERED
+		} else {
+			NetworkType.CONNECTED
+		}
 		val request = OneTimeWorkRequestBuilder<DownloadWorker>()
 			.setConstraints(
 				Constraints.Builder()
-					.setRequiredNetworkType(NetworkType.CONNECTED)
+					.setRequiredNetworkType(networkType)
 					.build()
 			)
 			.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
@@ -192,13 +222,27 @@ class DownloadManager(
 		)
 	}
 
+	fun applyDownloadConstraint() {
+		scope.launch {
+			if (downloadDao.getDownloadsByStatus(DownloadStatus.DOWNLOADING)
+					.isEmpty()
+			) return@launch
+
+			workManager.cancelUniqueWork(WorkNames.DOWNLOAD_QUEUE).await()
+			enqueueWorker()
+		}
+	}
+
 	fun cancelAllActiveDownloads() {
+		scope.launch {
+			cancelAllActiveDownloadsAndWait()
+		}
+	}
+
+	suspend fun cancelAllActiveDownloadsAndWait() {
 		isDownloadingLibrary.value = false
 		libraryDownloadProgress.value = 0f
-
-		scope.launch {
-			cancelActiveDownloadsInternal()
-		}
+		cancelActiveDownloadsInternal()
 	}
 
 	private suspend fun cancelActiveDownloadsInternal() {
@@ -261,7 +305,8 @@ class DownloadManager(
 
 	fun getCollectionDownloadStatus(songIds: List<String>): Flow<DownloadStatus> {
 		if (songIds.isEmpty()) return flowOf(DownloadStatus.NOT_DOWNLOADED)
-		return downloadDao.getDownloadsForSongsFlow(songIds).map { collectionDownloads ->
+		val distinctIds = songIds.distinct()
+		return downloadDao.getDownloadsForSongsFlow(distinctIds).map { collectionDownloads ->
 			when {
 				collectionDownloads.isEmpty() -> DownloadStatus.NOT_DOWNLOADED
 				collectionDownloads.any {
@@ -271,7 +316,7 @@ class DownloadManager(
 				collectionDownloads.any { it.status == DownloadStatus.FAILED } ->
 					DownloadStatus.FAILED
 
-				(collectionDownloads.size == songIds.size &&
+				(collectionDownloads.size == distinctIds.size &&
 					collectionDownloads.all { it.status == DownloadStatus.DOWNLOADED })
 					-> DownloadStatus.DOWNLOADED
 

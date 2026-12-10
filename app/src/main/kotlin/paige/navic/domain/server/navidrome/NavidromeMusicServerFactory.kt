@@ -1,52 +1,105 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.server.navidrome
 
-import paige.navic.preferences.PreferenceManager
+import okhttp3.OkHttpClient
+import paige.navic.core.common.util.network.RateLimitInterceptor
+import paige.navic.domain.manager.session.account.AccountStore
+import paige.navic.domain.server.AuthorizationData
 import paige.navic.domain.server.MusicServer
-import paige.navic.domain.server.ServerCredentials
+import paige.navic.domain.server.ServerType
 import paige.navic.domain.server.ShareServer
+import paige.navic.domain.server.UserCredentials
 import paige.navic.domain.server.navidrome.api.NavidromeClient
 import paige.navic.domain.server.subsonic.SubsonicMusicServerFactory
-import paige.navic.util.network.NavicDnsResolver
-import paige.navic.util.network.buildKtorEngine
-import paige.navic.util.network.createOkHttpClient
-import paige.navic.util.network.getProxyUrlOrNull
+import paige.navic.preferences.AccountSettings
 
 class NavidromeMusicServerFactory(
-	private val preferenceManager: PreferenceManager,
-	private val dnsResolver: NavicDnsResolver
+	accountSettings: AccountSettings,
+	private val accountStore: AccountStore,
+	private val okHttpClient: OkHttpClient
 ) : SubsonicMusicServerFactory(
-	preferenceManager, dnsResolver
+	accountSettings, okHttpClient
 ) {
-	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
-		val server = super.create(baseUrl, credentials)
-		val token = credentials as? ServerCredentials.Token ?: return server
-		val shares = server as? ShareServer ?: return server
+	private val navidromeHttp by lazy {
+		okHttpClient.newBuilder()
+			.addInterceptor(RateLimitInterceptor())
+			.build()
+	}
 
-		val engine = buildKtorEngine(
-			createOkHttpClient(
-				proxyUrl = preferenceManager.proxyUrl.getProxyUrlOrNull(),
-				trustAllCerts = preferenceManager.dangerousSslNoopEnabled,
-				dnsResolver
+	override fun create(baseUrl: String, authorization: AuthorizationData): MusicServer {
+		val navidromeToken = authorization as? AuthorizationData.NavidromeToken
+			?: return super.create(
+				baseUrl,
+				authorization
+			)
+		val server = super.create(
+			baseUrl, AuthorizationData.SubsonicToken(
+				username = authorization.username,
+				token = authorization.subsonicToken,
+				salt = authorization.subsonicSalt
 			)
 		)
+		val shares = server as? ShareServer ?: return server
 
 		return NavidromeMusicServer(
 			delegate = server,
 			subsonicShares = shares,
 			navidrome = NavidromeClient(
 				baseUrl = baseUrl,
-				username = token.username,
-				password = token.password,
-				engine = engine
+				client = navidromeHttp,
+				sessionToken = navidromeToken.token,
+				tape = tape,
+				onRefreshToken = { refreshed ->
+					val id = accountStore.activeAccountId ?: return@NavidromeClient
+					accountStore.updateNavidromeAuthorization(id, refreshed)
+				},
+				onUnauthorized = {
+					val account = accountStore.activeAccount
+					val credentials = account?.credentials() as? UserCredentials.Password
+					if (account == null || credentials == null) {
+						null
+					} else {
+						// the saved jwt expired or was revoked, log in again
+						val refreshed = runCatching {
+							authenticate(account.baseUrl, credentials, ServerType.NAVIDROME)
+						}.getOrNull() as? AuthorizationData.NavidromeToken
+						refreshed?.let {
+							accountStore.updateNavidromeAuthorization(account.id, it.token)
+							it.token
+						}
+					}
+				}
 			),
 			baseUrl = baseUrl,
-			username = token.username
+			username = navidromeToken.username
 		)
+	}
+
+	override suspend fun authenticate(
+		baseUrl: String,
+		credentials: UserCredentials,
+		serverType: ServerType
+	): AuthorizationData {
+		return runCatching {
+			NavidromeClient.login(
+				client = navidromeHttp,
+				baseUrl = baseUrl,
+				username = (credentials as? UserCredentials.Password)?.username
+					?: error("no username provided"),
+				password = credentials.password
+			).let {
+				AuthorizationData.NavidromeToken(
+					username = it.username,
+					token = it.token,
+					subsonicSalt = it.subsonicSalt,
+					subsonicToken = it.subsonicToken
+				)
+			}
+		}.getOrNull() ?: super.authenticate(baseUrl, credentials, serverType)
 	}
 }

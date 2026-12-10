@@ -1,19 +1,17 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.song
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -32,10 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import paige.navic.R
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.screen.song.component.SongDetailScreenInfoRow
-import paige.navic.ui.screen.song.viewmodel.SongDetailViewModel
 import paige.navic.designsystem.theme.NavicTheme
+import paige.navic.ui.screen.song.component.SongDetailScreenInfoList
+import paige.navic.ui.screen.song.viewmodel.SongDetailViewModel
 import paige.navic.ui.util.rememberColorSchemeFromCoverArt
 
 @Composable
@@ -53,7 +50,8 @@ fun SongDetailSheet(
 	val song = songState.data
 	val info by viewModel.info.collectAsStateWithLifecycle()
 
-	val activeCoverArtId = if (initialCoverArtId.isNullOrEmpty()) song?.coverArtId else initialCoverArtId
+	val activeCoverArtId =
+		if (initialCoverArtId.isNullOrEmpty()) song?.coverArtId else initialCoverArtId
 	val colorScheme = if (useSongTheme) rememberColorSchemeFromCoverArt(activeCoverArtId) else null
 
 	NavicTheme(colorScheme) {
@@ -75,21 +73,7 @@ fun SongDetailSheet(
 					modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp)
 				)
 
-				Column(
-					modifier = Modifier.fillMaxWidth(),
-					verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.SegmentedGap)
-				) {
-					info.forEachIndexed { index, (key, value) ->
-						SongDetailScreenInfoRow(
-							key = stringResource(key),
-							value = value,
-							shapes = SegmentedListItemDefaults.segmentedShapes(
-								index = index,
-								count = info.count()
-							)
-						)
-					}
-				}
+				SongDetailScreenInfoList(info)
 
 				Spacer(
 					Modifier.padding(

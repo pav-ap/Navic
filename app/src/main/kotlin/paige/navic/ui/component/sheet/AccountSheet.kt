@@ -1,22 +1,21 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.component.sheet
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,54 +24,207 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ImageLoader
 import coil3.compose.SubcomposeAsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.di.LocalNavStack
-import paige.navic.domain.manager.playback.SleepTimerManager
-import paige.navic.domain.manager.playback.SleepTimerMode
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.MarqueeText
+import paige.navic.core.ui.component.Monogram
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.ServerTypeIcon
+import paige.navic.core.ui.component.dialog.AlertDialog
 import paige.navic.domain.manager.session.LoginManager
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.SyncManager
+import paige.navic.domain.manager.session.account.Account
 import paige.navic.domain.manager.session.canShare
 import paige.navic.domain.manager.session.getUser
-import paige.navic.domain.manager.session.supportsExtension
-import paige.navic.domain.server.ServerExtension
-import paige.navic.ui.component.common.Monogram
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
+import paige.navic.domain.manager.session.supportsFeature
+import paige.navic.domain.server.EntitySyncStatus
+import paige.navic.domain.server.ServerFeature
+import paige.navic.domain.server.ServerType
 import paige.navic.icons.Icons
 import paige.navic.icons.filled.Settings
-import paige.navic.icons.outlined.Bedtime
+import paige.navic.icons.outlined.Add
+import paige.navic.icons.outlined.ChevronForward
+import paige.navic.icons.outlined.Delete
 import paige.navic.icons.outlined.Edit
 import paige.navic.icons.outlined.Forum
-import paige.navic.icons.outlined.Logout
 import paige.navic.icons.outlined.Refresh
 import paige.navic.icons.outlined.Share
-import paige.navic.ui.navigation.Screen
-import paige.navic.designsystem.theme.positive
-import paige.navic.ui.util.label
+import coil3.compose.LocalPlatformContext as LocalCoilPlatformContext
+
+@Composable
+private fun AccountAvatar(
+	modifier: Modifier = Modifier,
+	url: String?,
+	name: String,
+	cacheKey: String,
+	size: Dp,
+	imageLoader: ImageLoader,
+	coilPlatformContext: coil3.PlatformContext
+) {
+	if (url == null) {
+		Monogram(modifier = modifier.size(size), text = name)
+		return
+	}
+
+	val model = remember(url, cacheKey) {
+		ImageRequest.Builder(coilPlatformContext)
+			.data(url)
+			.memoryCacheKey(cacheKey)
+			.diskCacheKey(cacheKey)
+			.memoryCachePolicy(CachePolicy.ENABLED)
+			.diskCachePolicy(CachePolicy.ENABLED)
+			.build()
+	}
+
+	SubcomposeAsyncImage(
+		model = model,
+		imageLoader = imageLoader,
+		contentDescription = null,
+		modifier = modifier
+			.size(size)
+			.clip(CircleShape),
+		error = { Monogram(modifier = modifier.size(size), text = name) },
+		loading = { Monogram(modifier = modifier.size(size), text = name) }
+	)
+}
+
+@Composable
+private fun AccountRow(
+	account: Account,
+	active: Boolean,
+	avatarUrl: String?,
+	imageLoader: ImageLoader,
+	coilPlatformContext: coil3.PlatformContext,
+	index: Int = 0,
+	count: Int = 1,
+	onClick: (() -> Unit)? = null,
+	editable: Boolean = true,
+	onEdit: (() -> Unit)? = null,
+	onRemove: (() -> Unit)? = null
+) {
+	val accountName = account.username?.ifBlank { account.baseUrl } ?: account.baseUrl
+	val serverType = account.serverType
+	val avatarSize = 46.dp
+
+	val leadingContent: @Composable () -> Unit = {
+		if (!account.isLocal()) {
+			AccountAvatar(
+				url = avatarUrl,
+				name = accountName,
+				cacheKey = "avatar:${account.id}:${account.username}",
+				size = avatarSize,
+				imageLoader = imageLoader,
+				coilPlatformContext = coilPlatformContext
+			)
+		} else {
+			if (serverType != null) {
+				Column(
+					modifier = Modifier.size(avatarSize),
+					verticalArrangement = Arrangement.Center,
+					horizontalAlignment = Alignment.CenterHorizontally
+				) {
+					ServerTypeIcon(
+						serverType = serverType,
+						modifier = Modifier.size(avatarSize - 8.dp)
+					)
+				}
+			}
+		}
+	}
+
+	SegmentedListItem(
+		onClick = { onClick?.invoke() },
+		shapes = SegmentedListItemDefaults.segmentedShapes(index = index, count = count),
+		leadingContent = leadingContent,
+		trailingContent = {
+			Row(
+				verticalAlignment = Alignment.CenterVertically
+			) {
+				if (active && editable) {
+					IconButton(onClick = { onEdit?.invoke() }) {
+						Icon(
+							imageVector = Icons.Outlined.Edit,
+							contentDescription = stringResource(R.string.action_edit),
+							tint = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+				}
+				IconButton(onClick = { onRemove?.invoke() }) {
+					Icon(
+						imageVector = Icons.Outlined.Delete,
+						contentDescription = stringResource(R.string.action_remove_account)
+					)
+				}
+			}
+		},
+		supportingContent = {
+			MarqueeText(
+				text = if (serverType != ServerType.LOCAL) {
+					account.baseUrl
+				} else {
+					pluralStringResource(
+						R.plurals.count_folders,
+						account.localFolderUris.size,
+						account.localFolderUris.size
+					)
+				},
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		},
+		content = {
+			if (serverType != null && serverType != ServerType.LOCAL) {
+				Row(
+					horizontalArrangement = Arrangement.spacedBy(4.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					MarqueeText(accountName)
+
+					ServerTypeIcon(serverType = serverType, modifier = Modifier.size(16.dp))
+				}
+			} else {
+				Text(
+					stringResource(R.string.subtitle_local_library)
+				)
+			}
+		}
+	)
+
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,23 +236,23 @@ fun AccountSheet(
 	val sessionManager = koinInject<SessionManager>()
 	val syncManager = koinInject<SyncManager>()
 	val syncState by syncManager.syncState.collectAsStateWithLifecycle()
-
-	var sleepTimerSheetOpen by rememberSaveable { mutableStateOf(false) }
-	val sleepTimerManager = koinInject<SleepTimerManager>()
-	val sleepTimerMode by sleepTimerManager.mode.collectAsStateWithLifecycle()
+	val accounts by sessionManager.accounts.collectAsStateWithLifecycle()
+	var accountToRemove by remember { mutableStateOf<Account?>(null) }
 
 	val sheetState = rememberBottomSheetState(
 		initialValue = SheetValue.Hidden,
 		enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
 	)
 	var profilePictureUrl by remember { mutableStateOf<String?>(null) }
+	val coilPlatformContext = LocalCoilPlatformContext.current
+	val imageLoader = koinInject<ImageLoader>()
 
 	LaunchedEffect(Unit) {
 		try {
 			sessionManager.username
 				.takeIf { it.isNotBlank() }
 				?.let { username ->
-					profilePictureUrl = sessionManager.api.getAvatarUrl(username)
+					profilePictureUrl = sessionManager.provider.getAvatarUrl(username)
 				}
 		} catch (_: Exception) {
 			profilePictureUrl = null
@@ -130,90 +282,47 @@ fun AccountSheet(
 			)
 		},
 		dragHandle = {
-			Surface(
-				modifier = Modifier.padding(vertical = 6.dp),
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-				shape = CircleShape,
-			) {
-				Box(Modifier.size(width = 32.dp, height = 4.dp))
-			}
+			SheetDragHandle()
 		}
 	) {
+		val isSharingAllowed = sessionManager.getUser()?.canShare() == true
+		val supportsChat = sessionManager.supportsFeature(ServerFeature.CHAT)
+
+		var count = 0
+		if (isSharingAllowed) count++
+		if (supportsChat) count++
+
 		Column(
 			modifier = Modifier.verticalScroll(rememberScrollState()),
-			verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.SegmentedGap)
+			verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.segmentedGap())
 		) {
-			Surface(
-				color = MaterialTheme.colorScheme.surfaceContainer,
-				shape = MaterialTheme.shapes.large,
-				onClick = {
-					animateToDismiss()
-					backStack.add(Screen.Settings.ConnectionOptions)
-				}
-			) {
-				Row(
-					modifier = Modifier
-						.padding(12.dp)
-						.fillMaxWidth(),
-					verticalAlignment = Alignment.CenterVertically,
-					horizontalArrangement = Arrangement.spacedBy(12.dp)
-				) {
-					if (profilePictureUrl != null) {
-						SubcomposeAsyncImage(
-							model = profilePictureUrl,
-							contentDescription = null,
-							modifier = Modifier
-								.size(56.dp)
-								.clip(CircleShape),
-							loading = {
-								Surface(color = MaterialTheme.colorScheme.secondary) {
-									Box(modifier = Modifier.fillMaxSize())
-								}
-							},
-							error = { Monogram(text = sessionManager.username) }
-						)
-					} else {
-						Monogram(text = sessionManager.username)
-					}
-					Column(
-						modifier = Modifier.weight(1f)
-					) {
-						Text(
-							text = sessionManager.username,
-							style = MaterialTheme.typography.headlineSmall
-						)
+			accounts.firstOrNull { it.id == sessionManager.activeAccountId }?.let { activeAccount ->
+				count++
 
-						Text(
-							text = sessionManager.instanceUrl,
-							style = MaterialTheme.typography.labelSmall,
-							color = MaterialTheme.colorScheme.onSurfaceVariant
-						)
-					}
-					Icon(
-						imageVector = Icons.Outlined.Edit,
-						contentDescription = stringResource(R.string.action_edit),
-						tint = MaterialTheme.colorScheme.onSurfaceVariant
-					)
-				}
+				AccountRow(
+					index = 0,
+					count = count,
+					account = activeAccount,
+					active = true,
+					avatarUrl = profilePictureUrl,
+					imageLoader = imageLoader,
+					coilPlatformContext = coilPlatformContext,
+					editable = activeAccount.serverType != ServerType.LOCAL,
+					onEdit = {
+						animateToDismiss()
+						backStack.add(Screen.Settings.ConnectionOptions)
+					},
+					onRemove = { accountToRemove = activeAccount }
+				)
 			}
 
-			Spacer(Modifier.height(8.dp))
-
 			Column(
-				verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.SegmentedGap)
+				verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.segmentedGap())
 			) {
-				val isSharingAllowed = sessionManager.getUser()?.canShare() == true
-				val supportsChat = sessionManager.supportsExtension(ServerExtension.SUBSONIC_CHAT)
-
-				var count = 1
-
-				if (isSharingAllowed) count++
-				if (supportsChat) count++
-
 				if (isSharingAllowed) {
 					SegmentedListItem(
 						shapes = SegmentedListItemDefaults.segmentedShapes(
-							index = 0,
+							index = count - 1,
 							count = count
 						),
 						onClick = {
@@ -228,7 +337,7 @@ fun AccountSheet(
 				if (supportsChat) {
 					SegmentedListItem(
 						shapes = SegmentedListItemDefaults.segmentedShapes(
-							index = 1,
+							index = count - 1,
 							count = count
 						),
 						onClick = {
@@ -239,98 +348,219 @@ fun AccountSheet(
 						content = { Text(stringResource(R.string.title_chat)) }
 					)
 				}
-
-				SegmentedListItem(
-					shapes = SegmentedListItemDefaults.segmentedShapes(
-						index = count - 1,
-						count = count
-					),
-					onClick = { sleepTimerSheetOpen = true },
-					leadingContent = {
-						val tint = when (sleepTimerMode) {
-							!is SleepTimerMode.Disabled -> MaterialTheme.colorScheme.positive
-							else -> LocalContentColor.current
-						}
-						Icon(
-							imageVector = Icons.Outlined.Bedtime,
-							contentDescription = null,
-							tint = tint
-						)
-					},
-					content = {
-						val label = when (val mode = sleepTimerMode) {
-							is SleepTimerMode.Time -> stringResource(
-								R.string.action_sleep_timer_enabled,
-								sleepTimerManager.timeLeft?.label() ?: ""
-							)
-
-							is SleepTimerMode.Songs -> stringResource(
-								R.string.action_sleep_timer_songs_enabled,
-								mode.remaining
-							)
-
-							is SleepTimerMode.EndOfQueue -> stringResource(
-								R.string.action_sleep_timer_queue_enabled
-							)
-
-							else -> stringResource(R.string.action_sleep_timer)
-						}
-						val color = when (sleepTimerMode) {
-							!is SleepTimerMode.Disabled -> MaterialTheme.colorScheme.positive
-							else -> LocalContentColor.current
-						}
-						Text(
-							text = label,
-							color = color
-						)
-					}
-				)
 			}
 
-			Spacer(Modifier.height(4.dp))
+			Spacer(Modifier.height(8.dp))
+
+			val alternateAccounts =
+				accounts.filterNot { it.id == sessionManager.activeAccountId }
+			var alternateAccountsExpanded by remember { mutableStateOf(false) }
 
 			Column(
-				verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.SegmentedGap)
+				verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.segmentedGap())
+			) {
+				val visibleState = remember {
+					MutableTransitionState(alternateAccountsExpanded)
+				}
+				var count by remember { mutableIntStateOf(1) }
+
+				LaunchedEffect(alternateAccountsExpanded) {
+					visibleState.targetState = alternateAccountsExpanded
+
+					snapshotFlow { visibleState.isIdle }
+						.first { it }
+
+					count = if (alternateAccountsExpanded) {
+						alternateAccounts.size + 2
+					} else {
+						1
+					}
+				}
+
+				if (alternateAccounts.isNotEmpty()) {
+					SegmentedListItem(
+						onClick = { alternateAccountsExpanded = !alternateAccountsExpanded },
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = 0,
+							count
+						)
+					) {
+						Row(
+							horizontalArrangement = Arrangement.SpaceBetween,
+							verticalAlignment = Alignment.CenterVertically
+						) {
+							Text(
+								modifier = Modifier.weight(1f),
+								text = pluralStringResource(
+									R.plurals.count_other_accounts,
+									alternateAccounts.size,
+									alternateAccounts.size
+								),
+								style = MaterialTheme.typography.labelMedium,
+								color = MaterialTheme.colorScheme.onSurfaceVariant
+							)
+
+							Icon(
+								imageVector = Icons.Outlined.ChevronForward,
+								contentDescription = null,
+								modifier = Modifier.rotate(
+									if (alternateAccountsExpanded) 90f else 0f
+								),
+								tint = MaterialTheme.colorScheme.onSurfaceVariant
+							)
+						}
+					}
+
+					AnimatedVisibility(
+						visibleState = visibleState
+					) {
+						Column(
+							verticalArrangement = Arrangement.spacedBy(
+								SegmentedListItemDefaults.segmentedGap()
+							)
+						) {
+							alternateAccounts.forEachIndexed { index, account ->
+								AccountRow(
+									account = account,
+									active = false,
+									index = index + 1,
+									count = count,
+									avatarUrl = remember(account.id) {
+										runCatching { sessionManager.getAvatarUrl(account) }.getOrNull()
+									},
+									imageLoader = imageLoader,
+									coilPlatformContext = coilPlatformContext,
+									onClick = { loginManager.switchAccount(account.id) },
+									onRemove = { accountToRemove = account }
+								)
+							}
+
+							SegmentedListItem(
+								onClick = {
+									animateToDismiss()
+									backStack.add(Screen.Login(showAccounts = false))
+								},
+								shapes = SegmentedListItemDefaults.segmentedShapes(
+									index = count - 1,
+									count
+								),
+								leadingContent = { Icon(Icons.Outlined.Add, null) },
+								content = { Text(stringResource(R.string.action_add_account)) }
+							)
+						}
+					}
+				} else {
+					SegmentedListItem(
+						onClick = {
+							animateToDismiss()
+							backStack.add(Screen.Login(showAccounts = false))
+						},
+						shapes = SegmentedListItemDefaults.segmentedShapes(
+							index = 0,
+							count = 1
+						),
+						leadingContent = { Icon(Icons.Outlined.Add, null) },
+						content = { Text(stringResource(R.string.action_add_account)) }
+					)
+				}
+			}
+
+			Spacer(Modifier.height(8.dp))
+
+			Column(
+				verticalArrangement = Arrangement.spacedBy(SegmentedListItemDefaults.segmentedGap())
 			) {
 				SegmentedListItem(
 					shapes = SegmentedListItemDefaults.segmentedShapes(
 						index = 0,
-						count = 3
+						count = 2
 					),
 					onClick = {
-						if (!syncState.isSyncing) {
-							syncManager.triggerManualSync()
-						} else {
+						if (syncState.isSyncing) {
 							syncManager.stopPeriodicSync()
+						} else {
+							syncManager.triggerManualSync()
 						}
 					},
 					leadingContent = {
-						if (!syncState.isSyncing) {
-							Icon(Icons.Outlined.Refresh, null)
-						} else {
+						if (syncState.isSyncing) {
 							CircularProgressIndicator(
-								progress = { syncState.progress },
 								modifier = Modifier.size(24.dp),
 								color = MaterialTheme.colorScheme.secondary,
 								trackColor = MaterialTheme.colorScheme.surfaceVariant,
+								strokeWidth = 2.dp
 							)
+						} else {
+							Icon(Icons.Outlined.Refresh, null)
 						}
 					},
 					content = {
-						val label = if (syncState.isSyncing) {
-							stringResource(syncState.message)
-						} else {
-							stringResource(R.string.action_trigger_sync)
-						}
+						Column(
+							modifier = Modifier.fillMaxWidth(),
+							verticalArrangement = Arrangement.spacedBy(4.dp)
+						) {
+							val entityResource = when (syncState.entity) {
+								EntitySyncStatus.ALBUM -> R.plurals.count_albums
+								EntitySyncStatus.SONG -> R.plurals.count_songs
+								EntitySyncStatus.PLAYLIST -> R.plurals.count_playlists
+								EntitySyncStatus.ARTIST -> R.plurals.count_artists
+								EntitySyncStatus.GENRE -> R.plurals.count_genres
+								EntitySyncStatus.RADIO -> R.plurals.count_radios
+								else -> null
+							}
 
-						Text(label)
+							val formattedMessage = entityResource?.let { resource ->
+								buildString {
+									append(
+										pluralStringResource(
+											resource,
+											syncState.amount,
+											syncState.total
+												?.let { "${syncState.amount} / $it" }
+												?: syncState.amount.toString()
+										)
+									)
+								}
+							} ?: syncState.amount.toString()
+
+							Text(
+								when {
+									syncState.isRunning -> stringResource(syncState.message)
+									syncState.isSyncing -> stringResource(R.string.info_syncing)
+									else -> stringResource(R.string.action_trigger_sync)
+								}
+							)
+
+							if (syncState.isRunning || syncState.isQueued) {
+								if (syncState.isRunning) {
+									Text(
+										stringResource(
+											R.string.subtitle_sync_processed,
+											formattedMessage
+										),
+										style = MaterialTheme.typography.labelSmall,
+										color = MaterialTheme.colorScheme.onSurfaceVariant
+									)
+								}
+							}
+
+							if (syncState.isFailed) {
+								Text(
+									text = syncState.error
+										?: stringResource(R.string.subtitle_sync_failed),
+									style = MaterialTheme.typography.labelSmall,
+									color = MaterialTheme.colorScheme.error,
+									maxLines = 2
+								)
+							}
+						}
 					}
 				)
 
 				SegmentedListItem(
 					shapes = SegmentedListItemDefaults.segmentedShapes(
 						index = 1,
-						count = 3
+						count = 2
 					),
 					onClick = {
 						animateToDismiss()
@@ -339,33 +569,53 @@ fun AccountSheet(
 					leadingContent = { Icon(Icons.Filled.Settings, null) },
 					content = { Text(stringResource(R.string.title_settings)) }
 				)
-
-				SegmentedListItem(
-					shapes = SegmentedListItemDefaults.segmentedShapes(
-						index = 2,
-						count = 3
-					),
-					onClick = {
-						animateToDismiss()
-						loginManager.logout()
-						backStack.clear()
-						backStack.add(Screen.Login)
-					},
-					colors = SegmentedListItemDefaults.segmentedErrorColors(),
-					leadingContent = {
-						Icon(
-							imageVector = Icons.Outlined.Logout,
-							contentDescription = null,
-							tint = MaterialTheme.colorScheme.error
-						)
-					},
-					content = { Text(stringResource(R.string.action_log_out)) }
-				)
 			}
 		}
 	}
 
-	if (sleepTimerSheetOpen) {
-		SleepTimerSheet(onDismissRequest = { sleepTimerSheetOpen = false })
+	accountToRemove?.let { account ->
+		AlertDialog(
+			onDismissRequest = { accountToRemove = null },
+			title = {
+				Text(
+					stringResource(
+						if (account.serverType != ServerType.LOCAL)
+							R.string.title_remove_account else R.string.title_delete_local_library_database
+					)
+				)
+			},
+			text = {
+				Text(
+					stringResource(
+						if (account.serverType != ServerType.LOCAL)
+							R.string.notice_remove_server
+						else
+							R.string.notice_remove_local_account, account.baseUrl
+					)
+				)
+			},
+			confirmButton = {
+				TextButton(
+					onClick = {
+						loginManager.removeAccount(account.id)
+						accountToRemove = null
+					}
+				) {
+					Text(
+						stringResource(
+							if (account.serverType != ServerType.LOCAL)
+								R.string.action_remove_account
+							else
+								R.string.action_ok
+						)
+					)
+				}
+			},
+			dismissButton = {
+				TextButton(onClick = { accountToRemove = null }) {
+					Text(stringResource(R.string.action_cancel))
+				}
+			}
+		)
 	}
 }

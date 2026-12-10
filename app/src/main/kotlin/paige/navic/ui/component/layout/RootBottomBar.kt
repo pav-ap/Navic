@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -13,9 +13,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.MaterialTheme
@@ -31,14 +33,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.Swiper
+import paige.navic.core.ui.util.easedVerticalGradient
+import paige.navic.designsystem.theme.LocalSizeClass
+import paige.navic.di.LocalBottomBarHeight
 import paige.navic.domain.model.settings.BottomBarCollapseMode
 import paige.navic.domain.model.settings.MiniPlayerStyle
 import paige.navic.playback.PlayerRepository
 import paige.navic.preferences.PreferenceManager
-import paige.navic.ui.navigation.Screen
-import paige.navic.ui.util.easedVerticalGradient
 
 @Composable
 fun RootBottomBar(
@@ -93,8 +97,8 @@ fun RootBottomBar(
 				}
 		) {
 			Swiper(
-				onSwipeLeft = { if (hasSong) player.previous() },
-				onSwipeRight = { if (hasSong) player.next() },
+				onSwipeLeft = { if (hasSong) player.next() },
+				onSwipeRight = { if (hasSong) player.previous() },
 				onSwipeUp = dropUnlessResumed {
 					if (Screen.NowPlaying !in backStack) {
 						backStack.add(Screen.NowPlaying)
@@ -123,3 +127,7 @@ fun RootBottomBar(
 		)
 	}
 }
+
+// reserves the space the overlaid RootBottomBar occupies in each screen's Scaffold
+@Composable
+fun RootBottomBarSpace() = Spacer(Modifier.height(LocalBottomBarHeight.current))

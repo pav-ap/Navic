@@ -1,6 +1,6 @@
 <!--
-  ~ Navic, a Subsonic music streaming app for Android
-  ~ Copyright (c) 2026 paige
+  ~ Navic - https://codeberg.org/paige/Navic
+  ~ Copyright (c) 2026 paige & contributors
   ~ SPDX-License-Identifier: GPL-3.0-only
   -->
 
@@ -15,13 +15,14 @@
 	<string name="title_settings">Settings</string>
 	<string name="title_search">Search</string>
 	<string name="title_appearance">Appearance</string>
-	<string name="title_behaviour">Behaviour</string>
+	<string name="title_behaviour">Behavior</string>
 	<string name="title_now_playing">Now Playing</string>
 	<string name="title_bottom_app_bar">Bottom Bar</string>
 	<string name="title_playback">Playback</string>
 	<string name="title_data_storage">Data &amp; Storage</string>
 	<string name="title_sync_control">Synchronization control</string>
 	<string name="title_storage_usage">Storage usage</string>
+	<string name="title_cache">Cache</string>
 	<string name="title_danger_zone">Danger zone</string>
 	<string name="title_developer">Developer options</string>
 	<string name="title_about">About</string>
@@ -36,6 +37,7 @@
 	<string name="title_albums">Albums</string>
 	<string name="title_songs">Songs</string>
 	<string name="title_artists">Artists</string>
+	<string name="title_artist">Artist</string>
 	<string name="title_radios">Radios</string>
 	<string name="title_all">All</string>
 	<string name="title_similar_artists">Similar artists</string>
@@ -45,6 +47,7 @@
 	<string name="title_shares">Shares</string>
 	<string name="title_choose_font">Application font</string>
 	<string name="title_fonts_inbuilt">Built-in</string>
+	<string name="title_fonts_external">External</string>
 	<string name="title_more_by_artist">More by %1$s</string>
 	<string name="title_disc_number">Disc %1$s</string>
 	<string name="title_genres">Genres</string>
@@ -57,7 +60,10 @@
 	<string name="title_bulk_download">Download all albums</string>
 	<string name="title_library_download">Download entire library</string>
 	<string name="title_confirm">Confirm</string>
+	<string name="title_replace_queue">Replace queue?</string>
 	<string name="title_update">Update available</string>
+	<string name="title_updates">Updates</string>
+	<string name="title_update_installed">Update installed</string>
 	<string name="title_network">Network</string>
 	<string name="title_streaming_quality">Streaming quality</string>
 	<string name="title_download_quality">Download quality</string>
@@ -66,10 +72,13 @@
 	<string name="title_select_lyrics">Select lyrics</string>
 	<string name="title_advanced">Advanced transcoding</string>
 	<string name="title_logs">Logs</string>
+	<string name="title_show_airplay_duplicates">Show AirPlay duplicates</string>
 	<string name="title_authentication_method">Auth method</string>
 	<string name="title_palette">Palette</string>
 	<string name="title_theme_mode">Theme mode</string>
 	<string name="title_account">Account</string>
+	<string name="title_remove_account">Remove account?</string>
+	<string name="title_saved_accounts">Saved accounts</string>
 	<string name="title_track_info">Track info</string>
 	<string name="title_statistics">Stats</string>
 	<string name="title_top_songs">Top songs</string>
@@ -84,6 +93,18 @@
 	<string name="title_chat">Chat</string>
 	<string name="title_change_download_location">Move downloads?</string>
 	<string name="title_cover_art_providers">Cover art hosting providers</string>
+	<string name="title_artist_metadata_providers">Artist metadata providers</string>
+	<string name="option_provider_server" translatable="false">Server</string>
+	<string name="option_provider_lastfm" translatable="false">Last.fm</string>
+	<string name="option_provider_deezer" translatable="false">Deezer</string>
+	<string name="option_provider_applemusic" translatable="false">Apple Music</string>
+	<string name="option_provider_musicbrainz" translatable="false">MusicBrainz</string>
+	<string name="action_refresh_metadata">Refresh metadata</string>
+	<string name="info_provider_server_desc">Server biography &amp; cover art</string>
+	<string name="info_provider_lastfm_desc">Cover art &amp; biographies</string>
+	<string name="info_provider_deezer_desc">Cover art only (No biographies)</string>
+	<string name="info_provider_applemusic_desc">Cover art &amp; biographies</string>
+	<string name="info_provider_musicbrainz_desc">Cover art &amp; biographies from MusicBrainz</string>
 	<string name="title_sleep_timer_time">Time</string>
 	<string name="title_sleep_timer_songs">Songs</string>
 	<string name="title_build_info">Build Info</string>
@@ -96,21 +117,28 @@
 	<string name="title_appears_on">Appears on</string>
 	<string name="title_welcome">Welcome to Navic</string>
 	<string name="title_developer_list">Developers</string>
+	<string name="title_cast">Cast</string>
+	<string name="title_cast_password">Receiver code</string>
+	<string name="title_forget_pairings">Forget saved pairings?</string>
+	<string name="title_format_dialog">Choose a format</string>
+	<string name="subtitle_cast_password">Enter the code or password shown on %1$s.</string>
+	<string name="subtitle_forget_pairings">Receivers will ask for their code or password again the next time you connect.</string>
 
 	<!-- Subtitles -->
 
-	<string name="subtitle_welcome">Select your server type</string>
+	<string name="subtitle_welcome">Select your music source</string>
 	<string name="subtitle_appearance">Themes, colors, layout, app icon</string>
 	<string name="subtitle_now_playing">Customize the now playing &amp; lyrics views</string>
 	<string name="subtitle_bottom_app_bar">Customize the bottom bar &amp; mini player</string>
-	<string name="subtitle_playback">Audio effects &amp; behaviour, scrobbling</string>
+	<string name="subtitle_playback">Audio effects &amp; behavior, scrobbling</string>
 	<string name="subtitle_data_storage">Syncing, caching, data usage</string>
 	<string name="subtitle_trigger_sync">Update the local database of your music library</string>
 	<string name="subtitle_pending_actions">%1$d items waiting for network</string>
 	<string name="subtitle_developer">Debugging, testing, logs</string>
+	<string name="subtitle_show_airplay_duplicates">List the AirPlay 1 entry next to its AirPlay 2 twin for the same device</string>
 	<string name="subtitle_about">App info, version, updates, licences</string>
 	<string name="subtitle_playlist">Playlist</string>
-	<string name="subtitle_enable_scrobbling">Scrobble played tracks to your music server</string>
+	<string name="subtitle_enable_scrobbling">Scrobble played tracks to your server and scrobbling services</string>
 	<string name="subtitle_gapless_playback">Experimental. Requires a restart. May conflict with audio offload on some devices</string>
 	<string name="subtitle_audio_offload">Experimental. Requires a restart. May conflict with gapless playback on some devices</string>
 	<string name="subtitle_now_playing_background_style">Choose static if you have performance issues</string>
@@ -121,6 +149,7 @@
 	<string name="subtitle_dynamic_theming">Dynamically theme the album and artist view based on the cover art</string>
 	<string name="subtitle_app_icon_designer">Designed by: %1$s</string>
 	<string name="subtitle_local_network_denied">You need to grant Navic access to your local network in order for your server to be reachable.</string>
+	<string name="subtitle_nearby_devices_denied">You need to grant Navic access to nearby devices in order to use casting.</string>
 	<string name="subtitle_notifications_denied">You need to grant Navic notification permissions to receive download and sync notifications.</string>
 	<string name="subtitle_equalizer">Tune &amp; enhance audio</string>
 	<string name="subtitle_equalizer_disabled">Not available when audio offload is enabled</string>
@@ -133,17 +162,20 @@
 	<string name="subtitle_download_location">Where new downloads are saved</string>
 	<string name="subtitle_sd_card_unavailable">No SD card detected; downloads will use internal storage</string>
 	<string name="subtitle_confirm_download_deletion">Choose when to ask for confirmation before deleting downloads</string>
+	<string name="subtitle_pause_downloads_on_metered">Wait for Wi-Fi before continuing downloads</string>
 	<string name="subtitle_swipe_to_dismiss">\"Hide if idle\" needs to be enabled</string>
 	<string name="subtitle_clear_pending_sync_actions">Clear queued offline actions, like scrobbles</string>
-	<string name="subtitle_auto_fill_queue">Automatically add a random song when only one is left in the queue</string>
+	<string name="subtitle_auto_fill_queue">Automatically add a similar song when only one is left in the queue</string>
 	<string name="subtitle_rebuild_database">Wipe the local copy of your library and sync it again</string>
 	<string name="subtitle_lyrics_fake_beat_by_beat">Simulate word-level timing when it is missing</string>
 	<string name="subtitle_prevent_clipping">Lower the gain when it would push the peak above full volume</string>
 	<string name="subtitle_connection_options">Server URLs, proxy, &amp; custom headers</string>
 	<string name="subtitle_cover_art_providers">Upload cover arts so Discord can display them</string>
+	<string name="subtitle_artist_metadata_providers">Fetch artist images and bios from external providers</string>
 	<string name="subtitle_cover_art_key_required">API key required</string>
 	<string name="subtitle_alternative_addresses">Fallback addresses to reach the music server</string>
 	<string name="subtitle_float_output">Experimental. Requires a restart. Playback speed will no longer work if this option is enabled</string>
+	<string name="subtitle_stats_calculation">Choose whether statistics are ranked by listening time or play count</string>
 
 	<!-- Options -->
 
@@ -179,8 +211,8 @@
 	<string name="option_account_password">Password</string>
 	<string name="option_account_api_key">API key</string>
 	<string name="option_account_use_api_key">Use API key authentication</string>
-	<string name="option_account_subsonic">Subsonic</string>
-	<string name="option_account_jellyfin">Jellyfin</string>
+	<string name="option_account_subsonic" translatable="false">Subsonic</string>
+	<string name="option_account_jellyfin" translatable="false">Jellyfin</string>
 	<string name="option_lyrics_autoscroll">Auto-scrolling view</string>
 	<string name="option_lyrics_beat_by_beat">Beat-by-beat sync mode</string>
 	<string name="option_lyrics_fake_beat_by_beat">Fake beat-by-beat effect</string>
@@ -197,6 +229,7 @@
 	<string name="option_sort_by_genre">By genre</string>
 	<string name="option_sort_year">Year</string>
 	<string name="option_sort_playlist_by_name">By name</string>
+	<string name="option_sort_playlist_date_modified">Date modified</string>
 	<string name="option_sort_playlist_date_added">Date added</string>
 	<string name="option_sort_playlist_duration">Duration</string>
 	<string name="option_sort_ascending">Ascending</string>
@@ -205,6 +238,30 @@
 	<string name="option_min_duration_to_scrobble">Min. duration to scrobble</string>
 	<string name="option_playlist_name">Name</string>
 	<string name="option_enable_scrobbling">Enable scrobbling</string>
+	<string name="option_love_on_star">Love tracks when starring</string>
+	<string name="option_scrobble_server">Scrobble to music server</string>
+	<string name="subtitle_scrobble_server">Send scrobble submissions to your music server. You might want to disable this if you use the services below</string>
+	<string name="option_listenbrainz_token">ListenBrainz token</string>
+	<string name="option_listenbrainz_url">ListenBrainz server</string>
+	<string name="option_lastfm_api_key">Last.fm API key</string>
+	<string name="option_lastfm_api_secret">Last.fm API secret</string>
+	<string name="action_connect_lastfm">Connect Last.fm</string>
+	<string name="action_disconnect_lastfm">Disconnect Last.fm</string>
+	<string name="subtitle_love_on_star">Also love the track on your scrobbling services</string>
+	<string name="subtitle_listenbrainz_token">Paste the user token from listenbrainz.org/settings</string>
+	<string name="subtitle_listenbrainz_url">Change this setting to use a self-hosted instance instead</string>
+	<string name="subtitle_listenbrainz_connected">Connected as %1$s</string>
+	<string name="subtitle_listenbrainz_invalid">Token not recognized</string>
+	<string name="subtitle_lastfm">Scrobble to your Last.fm account</string>
+	<string name="subtitle_lastfm_connected">Connected as %1$s</string>
+	<string name="subtitle_lastfm_pending">Approve access in the browser, then come back here</string>
+	<string name="subtitle_lastfm_add_keys">Get a key at last.fm/api/account/create, then fill in the two fields above</string>
+	<string name="subtitle_lastfm_api_key">From your own last.fm api account</string>
+	<string name="subtitle_lastfm_api_secret">Shared secret of the same api account</string>
+	<string name="subtitle_scrobbling">Scrobble played tracks, love starred ones, pick your services</string>
+	<string name="title_scrobbling">Scrobbling</string>
+	<string name="title_listenbrainz">ListenBrainz</string>
+	<string name="title_lastfm">Last.fm</string>
 	<string name="option_choose_theme">Application theme</string>
 	<string name="option_choose_app_icon">Application icon</string>
 	<string name="option_language">Language</string>
@@ -222,13 +279,17 @@
 	<string name="option_live_status">Live status</string>
 	<string name="option_image_cache_size">Image cache size</string>
 	<string name="option_streaming_cache_size">Streaming cache size</string>
+	<string name="option_streaming_cache_limit">Streaming cache limit</string>
+	<string name="option_transcode_cache_limit">Transcode cache limit</string>
 	<string name="option_last_sync">Last full sync</string>
+	<string name="option_sync_interval">Sync interval</string>
 	<string name="option_pending_actions">Pending sync actions</string>
 	<string name="option_downloaded_songs">Downloaded songs</string>
 	<string name="option_download_location">Download location</string>
 	<string name="option_download_storage_internal">Internal storage</string>
 	<string name="option_download_storage_external">SD card</string>
 	<string name="option_confirm_download_deletion">Confirm download deletion</string>
+	<string name="option_pause_downloads_on_metered">Pause downloads on metered networks</string>
 	<string name="option_custom_headers">Custom headers</string>
 	<string name="option_connection_options">Connection options</string>
 	<string name="option_check_for_updates">Check for updates</string>
@@ -250,10 +311,13 @@
 	<string name="option_download_custom_quality">Use custom download quality</string>
 	<string name="option_max_bitrate">Max bitrate (kbps)</string>
 	<string name="option_stream_format">Stream format</string>
+	<string name="option_stream_format_auto">Auto (Empty)</string>
+	<string name="option_stream_format_custom">Custom</string>
 	<string name="option_download_format">Download format</string>
 	<string name="option_cover_art_quality">Cover art quality</string>
 	<string name="option_palette_style">Palette style</string>
 	<string name="option_palette_specification">Palette specification</string>
+	<string name="option_theme_style">Theme style</string>
 	<string name="option_use_amoled_theme">Use AMOLED theme</string>
 	<string name="option_explicit_playback">Explicit content playback</string>
 	<string name="option_explicit_playback_allowed">Allowed</string>
@@ -313,6 +377,12 @@
 
 	<string name="option_proxy_url">Proxy URL</string>
 	<string name="option_ignore_ssl_certificates">Ignore SSL certificates</string>
+	<string name="option_enable_cronet">Enable Cronet (HTTP/3)</string>
+	<string name="subtitle_enable_cronet">Use Chromium\'s Cronet for HTTP requests. Generally only available if your device has either the proprietary Google Mobile Services, or microG installed.</string>
+
+	<string name="option_stats_calculation">Stats calculation method</string>
+	<string name="option_stats_duration">Song duration</string>
+	<string name="option_stats_play_count">Play count</string>
 
 	<!-- Actions -->
 
@@ -331,12 +401,15 @@
 	<string name="action_refresh">Refresh</string>
 	<string name="action_restart">Restart</string>
 	<string name="action_share">Share</string>
+	<string name="action_save_logs_to_file">Save logs</string>
+	<string name="action_save_selected_logs_to_file">Save selected logs</string>
 	<string name="action_upload_cover">Upload cover</string>
 	<string name="action_remove_cover">Remove cover</string>
 	<string name="action_save">Save</string>
 	<string name="action_track_info">View track info</string>
 	<string name="action_view_album">View album</string>
 	<string name="action_view_artist">View artist</string>
+	<string name="action_import_font">Import</string>
 	<string name="action_star">Star</string>
 	<string name="action_remove_star">Unstar</string>
 	<string name="action_download">Download</string>
@@ -350,6 +423,8 @@
 	<string name="action_disable_sleep_timer">Turn off timer</string>
 	<string name="action_navigate_back">Navigate up</string>
 	<string name="action_log_out">Log out</string>
+	<string name="action_add_account">Add account</string>
+	<string name="action_remove_account">Remove account</string>
 	<string name="action_log_in">Log in</string>
 	<string name="action_view_shares">Shares</string>
 	<string name="action_clear_search">Clear</string>
@@ -361,6 +436,12 @@
 	<string name="action_see_all">See all</string>
 	<string name="action_view_on_lastfm">View on last.fm</string>
 	<string name="action_view_on_musicbrainz">View on MusicBrainz</string>
+	<string name="action_view_artist_profile">View artist profile</string>
+	<string name="artist_metadata_from">From</string>
+	<string name="artist_metadata_born">Born</string>
+	<string name="artist_metadata_active">Active</string>
+	<string name="artist_metadata_genre">Genre</string>
+	<string name="artist_metadata_about">About</string>
 	<string name="action_lyrics">Lyrics</string>
 	<string name="action_share_lyrics">Share lyrics</string>
 	<string name="action_update_app">Update</string>
@@ -400,6 +481,10 @@
 	<string name="action_replace_cover">Replace cover</string>
 	<string name="action_restart_application">Restart application</string>
 	<string name="action_view_all_contributors">All contributors</string>
+	<string name="action_cast_stop">Stop</string>
+	<string name="action_forget_pairings">Forget pairings</string>
+	<string name="action_connect">Connect</string>
+	<string name="action_done">Done</string>
 
 	<!-- Notices -->
 
@@ -428,6 +513,7 @@
 	<string name="notice_image_saved">Image saved.</string>
 	<string name="notice_loading_lyrics">Loading lyrics…\nThis might take a while.</string>
 	<string name="notice_login_suggestion">Did you mean…</string>
+	<string name="notice_remove_server">This deletes the cached library, downloads and settings for %1$s.</string>
 	<string name="notice_queue_duplicate">This song is already in the queue. Do you want to add it again?</string>
 	<string name="notice_local_network_denied">Permission denied</string>
 	<string name="notice_notifications_denied">Permission denied</string>
@@ -469,7 +555,9 @@
 	<string name="info_total_plays">Total plays</string>
 	<string name="info_total_listening_time">Total listening time</string>
 	<string name="info_listening_stats_ratio">%1$s%% of total listening time</string>
+	<string name="info_plays_stats_ratio">%1$s%% of total plays</string>
 	<string name="info_update">Version "%1$s" has been released</string>
+	<string name="info_update_installed">Tap to open Navic</string>
 	<string name="info_shared_by">Shared by %1$s</string>
 	<string name="info_share_expires_in">Expires in %1$s</string>
 	<string name="info_share_expired">Expired</string>
@@ -489,6 +577,7 @@
 	<string name="info_download_failed">Download failed</string>
 	<string name="info_click_to_retry">Click to retry</string>
 	<string name="info_downloaded">Downloaded</string>
+	<string name="info_download_storage_unavailable">Downloaded to unavailable storage</string>
 	<string name="info_delete_download_single">Are you sure you want to delete the downloaded file for %1$s?</string>
 	<string name="info_delete_download_collection">Are you sure you want to delete downloaded songs for %1$s?</string>
 	<string name="info_delete_download_library">Are you sure you want to delete all downloaded songs from your device?</string>
@@ -500,8 +589,8 @@
 	<string name="info_syncing_genres">Syncing genres…</string>
 	<string name="info_syncing_artists">Syncing artists…</string>
 	<string name="info_syncing_radios">Syncing radios…</string>
-	<string name="info_login_description">Log into a Subsonic compatible music server.</string>
-	<string name="info_login_description_jellyfin">Log into a Jellyfin server.</string>
+	<string name="info_login_description">Log into a Subsonic compatible music server</string>
+	<string name="info_login_description_jellyfin">Log into a Jellyfin server</string>
 	<string name="info_exception_handler">This will immediately crash the application. Are you sure?</string>
 	<string name="info_streaming_quality">Higher quality presets will use more data. Transcoding can severely impact load times and cause lyrics to become unsynced. Select Lossless if you encounter any issues.</string>
 	<string name="info_transcode_streaming_unsupported">Your server does not support the "transcodeOffset" server extension for transcode streaming, so these options are unavailable.</string>
@@ -526,10 +615,11 @@
 	<string name="info_server_is_opensubsonic">Is OpenSubsonic?</string>
 	<string name="info_server_info">Server information</string>
 	<string name="info_supported_server_extensions">Supported server extensions</string>
-	<string name="info_server_version">Server version</string>
+	<string name="info_server_version">Subsonic version</string>
 	<string name="info_status_idle">Idle</string>
 	<string name="info_status_calculating">Calculating…</string>
 	<string name="info_status_downloading">Download in progress…</string>
+	<string name="title_downloading_songs">Downloading %1$s</string>
 	<string name="info_status_moving_downloads">Moving downloads…</string>
 	<string name="info_move_downloads">This will move your existing downloads to the new location. Continue?</string>
 	<string name="info_sync_never">Never</string>
@@ -545,9 +635,15 @@
 	<string name="info_external_song_description">This song was marked as external by your server, so you may not be able to listen to it.</string>
 	<string name="info_sync_actions">Some actions that you perform in Navic while your server isn\'t reachable get queued so that those actions can be re-performed when the server is reachable again.</string>
 	<string name="info_library_syncing">Navic stores a local database of metadata from your library. This makes it so that you can access your library even when your server isn\'t reachable. Navic periodically updates this database, but you can also manually sync it with this option.</string>
+	<string name="info_cast_connected">Connected</string>
+	<string name="info_playlist_owned_by">Owned by \"%1$s\"</string>
 
 	<string name="alt_addresses_edit_address">Edit address</string>
-	<string name="alt_addresses_dialog_hint">Insert a bare IP or hostname (specifying the port is allowed):</string>
+	<string name="alt_addresses_dialog_hint">Insert a bare IP or hostname:</string>
+	<string name="alt_addresses_host">Host</string>
+	<string name="alt_addresses_port">Port</string>
+	<string name="alt_addresses_allow_insecure">Allow insecure connections</string>
+	<string name="alt_addresses_allow_insecure_description">Tries HTTP addresses when enabled; HTTPS addresses are always tried</string>
 	<string name="alt_addresses_text_field_placeholder">Eg. 192.168.1.6</string>
 
 	<string name="media_session_channel_name">Media playback</string>
@@ -563,12 +659,48 @@
 	<string name="theme_mode_system">System</string>
 	<string name="theme_mode_dark">Dark</string>
 	<string name="theme_mode_light">Light</string>
+	<string name="alt_addresses_base_path">Base path (optional)</string>
+	<string name="subtitle_local_library">Local library</string>
+	<string name="title_music_folders">Music folders</string>
+	<string name="subtitle_music_folders">Folders indexed for your local library</string>
+	<string name="title_excluded_folders">Excluded folders</string>
+	<string name="title_tag_separators">Tag separators</string>
+	<string name="subtitle_tag_separators">Characters that split multi-value tags such as artists and genres</string>
+	<string name="action_choose_music_folders">Choose music folders</string>
+	<string name="action_choose_excluded_folders">Choose excluded folders</string>
+	<string name="action_select_this_folder">Select this folder</string>
+	<string name="action_add_music_folder">Add music folder</string>
+	<string name="action_add_excluded_folder">Add excluded folder</string>
+	<string name="action_remove_folder">Remove folder</string>
+	<string name="action_create_local_library">Create local library</string>
+	<string name="action_save_local_folders">Save local folders</string>
+	<string name="info_local_library_onboarding">Music files from folders you select remain on your device. Navic indexes and stores their metadata locally.</string>
+	<string name="info_local_library_short">Use music stored on your device</string>
+	<string name="info_local_library_settings">Navic indexes music from these folders.</string>
+	<string name="info_local_folder_permission_denied">Navic could not keep access to that folder. Try selecting it again.</string>
+	<string name="info_local_folders_saved">Local folders saved. Syncing your library…</string>
+	<string name="info_on_this_device">on this device</string>
+	<string name="notice_remove_local_account">This will delete the indexed database of your local music library, playlists and starred songs.</string>
+	<string name="title_delete_local_library_database">Delete local database?</string>
+	<string name="info_update_failed">Update failed.</string>
+	<string name="subtitle_active_account">Active</string>
+	<string name="subtitle_sync_processed">%1$s processed</string>
 
 	<!-- Plurals -->
 
+	<plurals name="count_other_accounts">
+		<item quantity="one">%1$d other account</item>
+		<item quantity="other">%1$d other accounts</item>
+	</plurals>
+
 	<plurals name="count_songs">
-		<item quantity="one">%1$d song</item>
-		<item quantity="other">%1$d songs</item>
+		<item quantity="one">%1$s song</item>
+		<item quantity="other">%1$s songs</item>
+	</plurals>
+
+	<plurals name="count_folders">
+		<item quantity="one">%1$d folder</item>
+		<item quantity="other">%1$d folders</item>
 	</plurals>
 
 	<plurals name="count_remaining_songs">
@@ -577,13 +709,18 @@
 	</plurals>
 
 	<plurals name="count_albums">
-		<item quantity="one">%1$d album</item>
-		<item quantity="other">%1$d albums</item>
+		<item quantity="one">%1$s album</item>
+		<item quantity="other">%1$s albums</item>
+	</plurals>
+
+	<plurals name="count_listeners">
+		<item quantity="one">%1$s listener</item>
+		<item quantity="other">%1$s listeners</item>
 	</plurals>
 
 	<plurals name="count_artists">
-		<item quantity="one">%1$d artist</item>
-		<item quantity="other">%1$d artists</item>
+		<item quantity="one">%1$s artist</item>
+		<item quantity="other">%1$s artists</item>
 	</plurals>
 
 	<plurals name="count_minutes">
@@ -625,5 +762,29 @@
 		<item quantity="one">%1$d line selected</item>
 		<item quantity="other">%1$d lines selected</item>
 	</plurals>
+
+	<plurals name="count_playlists">
+		<item quantity="one">%1$s playlist</item>
+		<item quantity="other">%1$s playlists</item>
+	</plurals>
+
+	<plurals name="count_genres">
+		<item quantity="one">%1$s genre</item>
+		<item quantity="other">%1$s genres</item>
+	</plurals>
+
+	<plurals name="count_radios">
+		<item quantity="one">%1$s radio</item>
+		<item quantity="other">%1$s radios</item>
+	</plurals>
+
+	<string name="action_import_m3u_playlist">Import M3U playlist</string>
+	<string name="notice_imported_m3u_playlist">Playlist imported</string>
+	<string name="action_replace_queue">Replace queue</string>
+	<string name="notice_replace_queue">Playing this will replace your current modified queue.</string>
+	<string name="option_sync_m3u_playlists">Sync M3U playlists</string>
+	<string name="info_sync_m3u_playlists">Keep playlists from music folders updated during library scans</string>
+	<string name="title_local_scan_settings">Scan settings</string>
+	<string name="subtitle_sync_failed">Sync failed</string>
 
 </resources>

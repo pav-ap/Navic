@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -18,8 +18,8 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.components.CircleIconButton
@@ -50,6 +50,7 @@ class MiniPlayerWidget : NowPlayingWidget() {
 	@Composable
 	override fun Content(
 		context: Context,
+		isLoading: Boolean,
 		isPlaying: Boolean,
 		title: String,
 		artist: String,
@@ -107,36 +108,25 @@ class MiniPlayerWidget : NowPlayingWidget() {
 					imageProvider = ImageProvider(R.drawable.ic_previous),
 					contentDescription = "Previous",
 					contentColor = GlanceTheme.colors.onPrimaryContainer,
-					onClick = actionSendBroadcast(
-						createMediaIntent(
-							context,
-							KeyEvent.KEYCODE_MEDIA_PREVIOUS
-						)
-					),
+					onClick = mediaCommand(KeyEvent.KEYCODE_MEDIA_PREVIOUS),
 					backgroundColor = null
 				)
-				CircleIconButton(
-					imageProvider = ImageProvider(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-					contentDescription = if (isPlaying) "Pause" else "Play",
-					contentColor = GlanceTheme.colors.onPrimaryContainer,
-					onClick = actionSendBroadcast(
-						createMediaIntent(
-							context,
-							KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-						)
-					),
-					backgroundColor = null
-				)
+				if (isLoading) {
+					CircularProgressIndicator()
+				} else {
+					CircleIconButton(
+						imageProvider = ImageProvider(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+						contentDescription = if (isPlaying) "Pause" else "Play",
+						contentColor = GlanceTheme.colors.onPrimaryContainer,
+						onClick = mediaCommand(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+						backgroundColor = null
+					)
+				}
 				CircleIconButton(
 					imageProvider = ImageProvider(R.drawable.ic_next),
 					contentDescription = "Next",
 					contentColor = GlanceTheme.colors.onPrimaryContainer,
-					onClick = actionSendBroadcast(
-						createMediaIntent(
-							context,
-							KeyEvent.KEYCODE_MEDIA_NEXT
-						)
-					),
+					onClick = mediaCommand(KeyEvent.KEYCODE_MEDIA_NEXT),
 					backgroundColor = null
 				)
 			}

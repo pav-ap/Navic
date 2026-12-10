@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -37,21 +37,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import paige.navic.R
+import paige.navic.core.ui.component.MarqueeText
+import paige.navic.core.ui.component.StarredTitle
 import paige.navic.ui.component.common.CoverArt
-import paige.navic.ui.component.common.MarqueeText
 import paige.navic.ui.screen.artist.truncateText
 
 @Composable
 fun ArtistDetailScreenHeading(
 	artistName: String,
+	starred: Boolean,
 	coverArtId: String?,
+	coverVersion: String? = null,
 	subtitle: String?,
-	lastfm: String?,
 	innerPadding: PaddingValues,
-	scrolled: Boolean
+	scrolled: Boolean,
+	onReadMoreClick: (() -> Unit)? = null
 ) {
 	val layoutDirection = LocalLayoutDirection.current
 	val progress by animateFloatAsState(if (scrolled) 0f else 1f)
@@ -66,6 +70,8 @@ fun ArtistDetailScreenHeading(
 		) {
 			CoverArt(
 				coverArtId = coverArtId,
+				coverVersion = coverVersion,
+				isArtist = true,
 				modifier = Modifier.fillMaxSize(),
 				shape = RectangleShape,
 				square = false
@@ -91,32 +97,56 @@ fun ArtistDetailScreenHeading(
 					.padding(end = innerPadding.calculateEndPadding(layoutDirection)),
 				verticalArrangement = Arrangement.spacedBy(8.dp)
 			) {
-				subtitle?.let { subtitle ->
-					Text(
-						text = buildAnnotatedString {
-							append(truncateText(subtitle, 200))
-							if (subtitle.length > 200 && lastfm != null) {
-								append(" ")
-								withLink(LinkAnnotation.Url(lastfm)) {
-									append(stringResource(R.string.action_more))
+				subtitle?.takeIf { it.isNotBlank() }?.let { bioText ->
+					val isLongBio = bioText.length > 150 || bioText.contains("\n")
+					val previewText = if (isLongBio) truncateText(bioText, 150) else bioText
+
+					Column(
+						modifier = Modifier
+							.fillMaxWidth()
+							.widthIn(max = 500.dp),
+						verticalArrangement = Arrangement.spacedBy(4.dp)
+					) {
+						Text(
+							text = buildAnnotatedString {
+								append(previewText)
+								if (isLongBio && onReadMoreClick != null) {
+									append(" ")
+									withLink(
+										LinkAnnotation.Clickable(
+											tag = "bio",
+											styles = null,
+											linkInteractionListener = { _ ->
+												onReadMoreClick()
+											}
+										)
+									) {
+										append(stringResource(R.string.action_more))
+									}
 								}
-							}
-						},
-						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onSurface,
-						modifier = Modifier.widthIn(max = 500.dp)
-					)
+							},
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurface,
+							maxLines = 3,
+							overflow = TextOverflow.Ellipsis
+						)
+					}
 				}
-				MarqueeText(
-					text = artistName,
-					style = MaterialTheme.typography.displaySmall.copy(
-						fontWeight = FontWeight.Bold,
-					),
+				StarredTitle(
+					starred = starred,
 					modifier = Modifier
 						.fillMaxWidth()
 						.alpha(progress)
 						.scale(progress)
-				)
+				) {
+					MarqueeText(
+						text = artistName,
+						style = MaterialTheme.typography.displaySmall.copy(
+							fontWeight = FontWeight.Bold,
+						),
+						modifier = Modifier.weight(1f)
+					)
+				}
 			}
 		}
 	}

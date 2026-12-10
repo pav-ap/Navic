@@ -1,15 +1,17 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.collection.viewmodel
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,10 +19,11 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import paige.navic.R
+import paige.navic.core.common.util.Logger
 import paige.navic.domain.manager.session.SessionManager
 import paige.navic.domain.manager.session.SessionState
-import paige.navic.domain.manager.session.connectivity.ReachabilityFlow
 import paige.navic.domain.manager.ui.SnackBarManager
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumInfo
@@ -29,9 +32,10 @@ import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongCollection
 import paige.navic.domain.repository.AlbumRepository
 import paige.navic.domain.repository.CollectionRepository
+import paige.navic.domain.repository.PlaylistRepository
 import paige.navic.domain.repository.SongRepository
 import paige.navic.ui.viewmodel.AsyncViewModel
-import paige.navic.util.Logger
+import java.io.ByteArrayOutputStream
 
 data class CollectionViewState(
 	val collection: DomainSongCollection? = null,
@@ -50,10 +54,10 @@ class CollectionDetailViewModel(
 	private val repository: CollectionRepository,
 	private val songRepository: SongRepository,
 	private val albumRepository: AlbumRepository,
+	private val playlistRepository: PlaylistRepository,
 	private val sessionManager: SessionManager,
-	private val snackBarManager: SnackBarManager,
-	reachability: ReachabilityFlow
-) : AsyncViewModel<CollectionViewState>() {
+	private val snackBarManager: SnackBarManager
+) : AsyncViewModel<CollectionViewState>(snackBarManager = snackBarManager) {
 
 	init {
 		execute {
@@ -64,8 +68,6 @@ class CollectionDetailViewModel(
 	}
 
 	val listState = LazyListState()
-
-	val isReachable = reachability.isReachable
 
 	val pagedSongs: Flow<PagingData<DomainSong>> = repository
 		.getPagedPlaylistSongs(collectionId)
@@ -84,26 +86,49 @@ class CollectionDetailViewModel(
 
 	init {
 		launch {
-			sessionManager.sessionState.collect { if (it is SessionState.Authenticated) refreshCollection(false) }
+			sessionManager.sessionState.collect {
+				if (it is SessionState.Authenticated) refreshCollection(
+					false
+				)
+			}
 		}
 	}
 
 	fun refreshCollection(fullRefresh: Boolean) = launch {
-		val collection = repository.getCollection(fullRefresh, collectionId)
-		val isCoverAbsent = runCatching {
-			sessionManager.playlistCovers?.isImageAbsent(playlistId = collectionId)
-		}.getOrNull() ?: false
+		setLoading()
+		val state = withContext(Dispatchers.IO) {
+			// always full refresh playlists
+			var fullRefresh = fullRefresh
+			if (collectionId.startsWith("pl-")
+				|| repository.getCollection(false, collectionId) is DomainPlaylist
+			) {
+				fullRefresh = true
+			}
+			val collection = repository.getCollection(fullRefresh, collectionId)
+			val isCoverAbsent = runCatching {
+				sessionManager.playlistCovers?.isImageAbsent(playlistId = collectionId)
+			}.getOrNull() ?: false
 
-		val state = if (collection is DomainAlbum) {
-			CollectionViewState(
-				collection = collection,
-				isCoverAbsent,
-				starred = albumRepository.isAlbumStarred(collection.id),
-				rating = albumRepository.getAlbumRating(collection.id),
-				albumInfo = repository.getAlbumInfo(collectionId)
-			)
-		} else {
-			CollectionViewState(collection = collection)
+			val isStarred = when (collection) {
+				is DomainAlbum -> albumRepository.isAlbumStarred(collection.id)
+				is DomainPlaylist -> playlistRepository.isPlaylistStarred(collection.id)
+			}
+
+			if (collection is DomainAlbum) {
+				CollectionViewState(
+					collection = collection,
+					isCoverAbsent = isCoverAbsent,
+					starred = isStarred,
+					rating = albumRepository.getAlbumRating(collection.id),
+					albumInfo = repository.getAlbumInfo(collectionId)
+				)
+			} else {
+				CollectionViewState(
+					collection = collection,
+					isCoverAbsent = isCoverAbsent,
+					starred = isStarred
+				)
+			}
 		}
 		setSuccess(state)
 	}
@@ -125,11 +150,15 @@ class CollectionDetailViewModel(
 		it.copy(selectedSong = null, selectedAlbum = null)
 	}
 
-	fun uploadPlaylistCover(bytes: ByteArray, contentType: String?) {
+	fun uploadPlaylistCover(bitmap: Bitmap) {
 		val playlist = data?.collection as? DomainPlaylist ?: return
 		launch {
 			runCatching {
-				sessionManager.playlistCovers?.uploadPlaylistCover(playlist.id, bytes, contentType)
+				val stream = ByteArrayOutputStream()
+				bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+				val bytes = stream.toByteArray()
+				stream.close()
+				sessionManager.playlistCovers?.uploadPlaylistCover(playlist.id, bytes, "image/png")
 					?: error("Playlist cover upload is not supported")
 			}.onSuccess {
 				snackBarManager.notify(R.string.notice_cover_uploaded)
@@ -190,14 +219,25 @@ class CollectionDetailViewModel(
 		}
 	}
 
-	fun starAlbum(starred: Boolean) {
+	fun starCollection(starred: Boolean) {
 		launch {
-			val collection = data?.collection
-			if (collection !is DomainAlbum) return@launch
-			if (starred) {
-				albumRepository.starAlbum(collection.id)
-			} else {
-				albumRepository.unstarAlbum(collection.id)
+			val collection = data?.collection ?: return@launch
+			when (collection) {
+				is DomainAlbum -> {
+					if (starred) {
+						albumRepository.starAlbum(collection.id)
+					} else {
+						albumRepository.unstarAlbum(collection.id)
+					}
+				}
+
+				is DomainPlaylist -> {
+					if (starred) {
+						playlistRepository.starPlaylist(collection.id)
+					} else {
+						playlistRepository.unstarPlaylist(collection.id)
+					}
+				}
 			}
 			refreshCollection(false)
 		}

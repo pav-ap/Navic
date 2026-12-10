@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -10,19 +10,30 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import paige.navic.core.common.util.Logger
+import paige.navic.domain.scrobble.ScrobbleService
 import paige.navic.domain.sync.SyncCoordinator
-import paige.navic.util.Logger
 
 class SyncActionWorker(
 	context: Context,
 	params: WorkerParameters,
-	private val syncCoordinator: SyncCoordinator
+	private val syncCoordinator: SyncCoordinator,
+	private val scrobbleService: ScrobbleService
 ) : CoroutineWorker(context, params) {
 	override suspend fun doWork(): Result {
 		return try {
+			val scrobbles = scrobbleService.flushPending()
+			if (scrobbles.isFailure) {
+				Logger.e(
+					"SyncActionWorker",
+					"scrobble flush failed",
+					scrobbles.exceptionOrNull()
+				)
+			}
+
 			val result = syncCoordinator.processActions()
 
-			if (result.isSuccess) {
+			if (result.isSuccess && scrobbles.isSuccess) {
 				Result.success()
 			} else {
 				Logger.e("SyncActionWorker", "sync actions failed", result.exceptionOrNull())

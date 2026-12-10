@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -15,6 +15,7 @@ import paige.navic.domain.model.DomainSongListType
 import paige.navic.domain.model.settings.AnimationStyle
 import paige.navic.domain.model.settings.AppIconVariant
 import paige.navic.domain.model.settings.ArtistAlbumViewMode
+import paige.navic.domain.model.settings.ArtistMetadataProvidersConfig
 import paige.navic.domain.model.settings.BottomBarCollapseMode
 import paige.navic.domain.model.settings.BottomBarVisibilityMode
 import paige.navic.domain.model.settings.CoverArtProvidersConfig
@@ -36,17 +37,21 @@ import paige.navic.domain.model.settings.NowPlayingSliderStyle
 import paige.navic.domain.model.settings.OfflineMode
 import paige.navic.domain.model.settings.QueueInfoType
 import paige.navic.domain.model.settings.ReplayGainMode
+import paige.navic.domain.model.settings.StatsCalculationMode
 import paige.navic.domain.model.settings.StreamingQuality
 import paige.navic.domain.model.settings.Theme
 import paige.navic.domain.model.settings.ThemeMode
+import paige.navic.domain.model.settings.ThemeStyle
 import paige.navic.domain.model.settings.ToolbarPosition
 import paige.navic.preferences.base.BasePreferenceManager
 import com.russhwolf.settings.Settings as KmpSettings
 
-public class PreferenceManager(
+const val DEFAULT_LISTENBRAINZ_URL = "https://api.listenbrainz.org"
+
+class PreferenceManager(
 	settings: KmpSettings
 ) : BasePreferenceManager(settings) {
-	var queueInfoType by (preference(QueueInfoType.Full))
+	var queueInfoType by preference(QueueInfoType.Full)
 	var appIconVariant by preference(AppIconVariant.Default)
 	var font by preference(FontOption.GoogleSans)
 	var fontPath by preference("")
@@ -71,8 +76,18 @@ public class PreferenceManager(
 	var lyricsBlur by preference(false)
 	var lyricsBrightInactive by preference(false)
 	var enableScrobbling by preference(true)
+	var scrobbleToServer by preference(true)
 	var scrobblePercentage by preference(.5f)
 	var minDurationToScrobble by preference(30f)
+	var loveOnStar by preference(false)
+	var listenBrainzToken by preference("")
+	var listenBrainzUrl by preference(DEFAULT_LISTENBRAINZ_URL)
+	var listenBrainzUsername by preference("")
+	var lastFmApiKey by preference("")
+	var lastFmApiSecret by preference("")
+	var lastFmSessionKey by preference("")
+	var lastFmUsername by preference("")
+	var lastFmAuthToken by preference("")
 	var replayGainMode by preference(ReplayGainMode.Off)
 	var rgAmpGain by preference(0f)
 	var ampGain by preference(0f)
@@ -86,11 +101,18 @@ public class PreferenceManager(
 	var streamingQualityWifi by preference(StreamingQuality.Lossless)
 	var streamingQualityCellular by preference(StreamingQuality.Lossless)
 	var isAdvancedTranscodingActive by preference(false)
-	var customMaxBitrate by preference(0)
-	var customFormat by preference("")
+
+	var customWifiMaxBitrate by preference(0)
+	var customWifiFormat by preference("")
+	var customCellularMaxBitrate by preference(0)
+	var customCellularFormat by preference("")
+
+	var streamCacheMaxMb by preference(5120)
+	var transcodeCacheMaxMb by preference(64)
 
 	var downloadStorage by preference(DownloadStorage.Internal)
 	var downloadQuality by preference(StreamingQuality.Lossless)
+	var pauseDownloadsOnMetered by preference(false)
 	var isAdvancedDownloadTranscodingActive by preference(false)
 	var customDownloadMaxBitrate by preference(0)
 	var customDownloadFormat by preference("")
@@ -98,6 +120,7 @@ public class PreferenceManager(
 		null,
 		DownloadDeletionType.entries.toSet()
 	)
+	var syncIntervalMins by preference(15L)
 
 	fun isConfirmDeleteEnabled(type: DownloadDeletionType): Boolean {
 		return confirmDeleteTypes.contains(type)
@@ -117,11 +140,12 @@ public class PreferenceManager(
 	var nowPlayingSliderStyle by preference(NowPlayingSliderStyle.Squiggly)
 	var nowPlayingCoverArtAction by preference(CoverArtTapAction.ShowLyrics)
 	var nowPlayingShowTimeRemaining by preference(false)
-	var customHeaders by preference("")
 	var checkForUpdates by preference(true)
 	var explicitContentPlayback by preference(ExplicitContentPlayback.Allowed)
 	var autoFillQueue by preference(false)
 	var shushQueueDuplicateDialog by preference(false)
+	var showAirPlayDuplicates by preference(false)
+	var statsCalculationMode by preference(StatsCalculationMode.Duration)
 
 	// navigation bar settings
 	var bottomBarCollapseMode by preference(BottomBarCollapseMode.OnScroll)
@@ -131,6 +155,7 @@ public class PreferenceManager(
 
 	// theme related settings
 	var theme by preference(Theme.getDefaultTheme())
+	var themeStyle by preference(ThemeStyle.Default)
 	var themeMode by preference(ThemeMode.getDefaultMode())
 	var amoled by preference(false)
 	var dynamicTheming by preference(false)
@@ -139,9 +164,6 @@ public class PreferenceManager(
 	var paletteAccentH by preference(0f)
 	var paletteAccentS by preference(1f)
 	var paletteAccentV by preference(1f)
-
-	// sync related settings
-	var lastFullSyncTime by preference(0L)
 
 	// sorting/view mode preferences
 	var albumListViewMode by preference(ListViewMode.Grid)
@@ -157,7 +179,7 @@ public class PreferenceManager(
 
 	var artistSortType by preference(DomainArtistListType.AlphabeticalByName)
 
-	var playlistSortType by preference(DomainPlaylistListType.Name)
+	var playlistSortType by preference(DomainPlaylistListType.DateModified)
 	var playlistSortReversed by preference(false)
 
 	// these values are bitmasks of `DomainFilter`
@@ -165,20 +187,6 @@ public class PreferenceManager(
 	var songFilters by preference(0)
 	var artistFilters by preference(0)
 	var playlistFilters by preference(0)
-
-	fun customHeadersMap(): Map<String, String> = buildMap {
-		for (line in customHeaders.lines()) {
-			val parts = line.split(":", limit = 2)
-			if (parts.size < 2) continue
-
-			val rawKey = parts[0]
-			val rawValue = parts[1]
-
-			val key = rawKey.trim()
-			val value = rawValue.trim()
-			if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
-		}
-	}
 
 	var offlineMode by preference(OfflineMode.Auto)
 
@@ -189,7 +197,10 @@ public class PreferenceManager(
 	var discordCoverArtProviders by jsonPreference(CoverArtProvidersConfig.Default)
 	var discordCoverArtApiKeyProviders by encryptedJsonPreference<Map<String, String>>(emptyMap())
 
+	var artistMetadataEnabled by preference(true)
+	var artistMetadataProviders by jsonPreference(ArtistMetadataProvidersConfig.Default)
+
 	var proxyUrl by preference("")
 	var dangerousSslNoopEnabled by preference(false)
-	var alternateServerAddresses by jsonPreference<List<String>>(emptyList())
+	var cronetEnabled by preference(false)
 }

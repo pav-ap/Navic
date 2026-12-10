@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -20,6 +20,7 @@ pluginManagement {
 				includeGroupAndSubgroups("androidx")
 				includeGroupAndSubgroups("com.android")
 				includeGroupAndSubgroups("com.google")
+				includeGroupAndSubgroups("org.chromium.net")
 			}
 		}
 		mavenCentral()
@@ -38,6 +39,7 @@ dependencyResolutionManagement {
 				includeGroupAndSubgroups("androidx")
 				includeGroupAndSubgroups("com.android")
 				includeGroupAndSubgroups("com.google")
+				includeGroupAndSubgroups("org.chromium.net")
 			}
 		}
 		maven {
@@ -60,16 +62,30 @@ dependencyResolutionManagement {
 
 include(
 	":app",
+	":vendor:musikr",
 
 	// Core
+	":core:cast",
 	":core:common",
+	":core:data",
 	":core:database",
 	":core:designsystem",
 	":core:icons",
+	":core:json-tape",
+	":core:metadata",
 	":core:model",
+	":core:navigation",
+	":core:playback",
 	":core:preferences",
 	":core:server",
-	":core:widgets"
+	":core:stream-cache",
+	":core:ui",
+	":core:widgets",
+
+	// Feature
+	":feature:imagemanip"
 )
+
+project(":vendor:musikr").projectDir = file("vendor/musikr")
 includeMedia3(file("vendor/androidx-media"))
 includeBuild("vendor/subsonic-kotlin")

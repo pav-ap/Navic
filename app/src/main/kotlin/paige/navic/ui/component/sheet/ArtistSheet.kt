@@ -1,25 +1,18 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.component.sheet
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import paige.navic.R
+import paige.navic.core.ui.component.MarqueeText
 import paige.navic.database.entity.DownloadStatus
 import paige.navic.domain.model.DomainArtist
 import paige.navic.domain.model.settings.DownloadDeletionType
@@ -47,18 +41,18 @@ import paige.navic.icons.outlined.Close
 import paige.navic.icons.outlined.Delete
 import paige.navic.icons.outlined.Download
 import paige.navic.icons.outlined.DownloadOff
+import paige.navic.icons.outlined.External
 import paige.navic.icons.outlined.PlaylistAdd
 import paige.navic.icons.outlined.Queue
 import paige.navic.icons.outlined.QueuePlayNext
+import paige.navic.icons.outlined.Refresh
 import paige.navic.icons.outlined.Star
 import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.component.common.CoverArt
-import paige.navic.ui.component.common.MarqueeText
 import paige.navic.ui.component.dialog.DeleteDownloadTarget
 import paige.navic.ui.component.dialog.LinkConfirmationDialog
 import paige.navic.ui.component.dialog.rememberDownloadDeletionHandler
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArtistSheet(
 	onDismissRequest: () -> Unit,
@@ -68,6 +62,7 @@ fun ArtistSheet(
 	onAddAllToPlaylist: (() -> Unit)? = null,
 	starred: Boolean? = null,
 	onSetStarred: ((Boolean) -> Unit)? = null,
+	onRefreshMetadata: (() -> Unit)? = null,
 	downloadStatus: DownloadStatus? = null,
 	onDownloadAll: (() -> Unit)? = null,
 	onCancelDownloadAll: (() -> Unit)? = null,
@@ -75,7 +70,6 @@ fun ArtistSheet(
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
 	val downloadDeletionHandler = rememberDownloadDeletionHandler()
-	val contentPadding = PaddingValues(horizontal = 16.dp)
 	val colors = ListItemDefaults.colors(
 		containerColor = Color.Transparent,
 		trailingIconColor = MaterialTheme.colorScheme.onSurface,
@@ -83,26 +77,18 @@ fun ArtistSheet(
 	)
 	var linkToOpen by rememberSaveable { mutableStateOf<String?>(null) }
 
-	ModalBottomSheet(
+	ActionSheet(
 		onDismissRequest = onDismissRequest,
-		dragHandle = null,
-		contentWindowInsets = {
-			BottomSheetDefaults.modalWindowInsets.add(
-				WindowInsets(
-					left = 8.dp,
-					right = 8.dp
-				)
-			)
-		}
+		expandedOnly = false
 	) {
-		Spacer(Modifier.height(16.dp))
-
 		ListItem(
 			leadingContent = {
 				CoverArt(
 					coverArtId = artist.coverArtId,
+					coverVersion = artist.metadataFetchedAt?.toString(),
+					isArtist = true,
 					modifier = Modifier.size(50.dp),
-					shape = preferenceManager.coverArtShape.decreasedShape
+					shape = preferenceManager.artistImageShape.decreasedShape
 				)
 			},
 			content = { MarqueeText(artist.name) },
@@ -118,178 +104,132 @@ fun ArtistSheet(
 
 		HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
 
-		val lastFmUrl = artist.lastFmUrl
-		val musicBrainzId = artist.musicBrainzId
+		val externalUrl = artist.externalUrl
+			?: artist.musicBrainzId?.let { "https://musicbrainz.org/artist/$it" }
 		Column(Modifier.verticalScroll(rememberScrollState())) {
-			if (lastFmUrl != null) {
-				ListItem(
-					content = { Text(stringResource(R.string.action_view_on_lastfm)) },
-					leadingContent = { Icon(Icons.Brand.LastFM, null) },
-					onClick = {
-						linkToOpen = lastFmUrl
-					},
-					colors = colors,
-					contentPadding = contentPadding
+			if (starred != null && onSetStarred != null) {
+				SheetActionItem(
+					icon = if (starred) Icons.Filled.Star else Icons.Outlined.Star,
+					label = stringResource(
+						if (starred) R.string.action_remove_star else R.string.action_star
+					),
+					onDismissRequest = onDismissRequest,
+					onClick = { onSetStarred(!starred) }
 				)
 			}
 
-			if (musicBrainzId != null) {
-				ListItem(
-					content = { Text(stringResource(R.string.action_view_on_musicbrainz)) },
-					leadingContent = { Icon(Icons.Brand.MusicBrainz, null) },
-					onClick = {
-						linkToOpen = "https://musicbrainz.org/artist/$musicBrainzId"
+			if (onRefreshMetadata != null) {
+				SheetActionItem(
+					icon = Icons.Outlined.Refresh,
+					label = stringResource(R.string.action_refresh_metadata),
+					onDismissRequest = onDismissRequest,
+					onClick = { onRefreshMetadata() }
+				)
+			}
+
+			if (externalUrl != null) {
+				val host = Uri.parse(externalUrl).host.orEmpty()
+				SheetActionItem(
+					icon = when {
+						host.endsWith("last.fm") -> Icons.Brand.LastFM
+						host.endsWith("musicbrainz.org") -> Icons.Brand.MusicBrainz
+						else -> Icons.Outlined.External
 					},
-					colors = colors,
-					contentPadding = contentPadding
+					label = stringResource(
+						when {
+							host.endsWith("last.fm") -> R.string.action_view_on_lastfm
+							host.endsWith("musicbrainz.org") -> R.string.action_view_on_musicbrainz
+							else -> R.string.action_view_artist_profile
+						}
+					),
+					onDismissRequest = onDismissRequest,
+					onClick = { linkToOpen = externalUrl },
+					dismissOnClick = false
 				)
 			}
 
 			if (onPlayNext != null) {
-				ListItem(
-					content = { Text(stringResource(R.string.action_play_next)) },
-					leadingContent = { Icon(Icons.Outlined.QueuePlayNext, null) },
-					onClick = {
-						onPlayNext()
-						onDismissRequest()
-					},
-					colors = colors,
-					contentPadding = contentPadding
+				SheetActionItem(
+					icon = Icons.Outlined.QueuePlayNext,
+					label = stringResource(R.string.action_play_next),
+					onDismissRequest = onDismissRequest,
+					onClick = { onPlayNext() }
 				)
 			}
 
 			if (onAddToQueue != null) {
-				ListItem(
-					content = { Text(stringResource(R.string.action_add_to_queue)) },
-					leadingContent = { Icon(Icons.Outlined.Queue, null) },
-					onClick = {
-						onAddToQueue()
-						onDismissRequest()
-					},
-					colors = colors,
-					contentPadding = contentPadding
+				SheetActionItem(
+					icon = Icons.Outlined.Queue,
+					label = stringResource(R.string.action_add_to_queue),
+					onDismissRequest = onDismissRequest,
+					onClick = { onAddToQueue() }
 				)
 			}
 
 			if (onAddAllToPlaylist != null) {
-				ListItem(
-					content = { Text(stringResource(R.string.action_add_to_playlist)) },
-					leadingContent = { Icon(Icons.Outlined.PlaylistAdd, null) },
-					onClick = {
-						onAddAllToPlaylist()
-						onDismissRequest()
-					},
-					colors = colors,
-					contentPadding = contentPadding
-				)
-			}
-
-			if (starred != null && onSetStarred != null) {
-				ListItem(
-					content = {
-						Text(stringResource(if (starred) R.string.action_remove_star else R.string.action_star))
-					},
-					leadingContent = {
-						Icon(if (starred) Icons.Filled.Star else Icons.Outlined.Star, null)
-					},
-					onClick = {
-						onSetStarred(!starred)
-						onDismissRequest()
-					},
-					colors = colors,
-					contentPadding = contentPadding
+				SheetActionItem(
+					icon = Icons.Outlined.PlaylistAdd,
+					label = stringResource(R.string.action_add_to_playlist),
+					onDismissRequest = onDismissRequest,
+					onClick = { onAddAllToPlaylist() }
 				)
 			}
 
 			if (downloadStatus != null) {
 				when (downloadStatus) {
-					DownloadStatus.DOWNLOADING -> {
-						ListItem(
-							content = { Text(stringResource(R.string.action_cancel_download)) },
-							leadingContent = { Icon(Icons.Outlined.Close, null) },
-							onClick = {
-								onCancelDownloadAll?.invoke()
-								onDismissRequest()
-							},
-							colors = colors,
-							contentPadding = contentPadding
-						)
-					}
+					DownloadStatus.DOWNLOADING -> SheetActionItem(
+						icon = Icons.Outlined.Close,
+						label = stringResource(R.string.action_cancel_download),
+						onDismissRequest = onDismissRequest,
+						onClick = { onCancelDownloadAll?.invoke() }
+					)
 
-					DownloadStatus.DOWNLOADED -> {
-						ListItem(
-							content = { Text(stringResource(R.string.action_delete_download)) },
-							leadingContent = { Icon(Icons.Outlined.Delete, null) },
-							onClick = {
-								downloadDeletionHandler.requestDelete(
-									target = DeleteDownloadTarget.Collection(
-										name = artist.name,
-										songIds = emptyList(),
-										type = DownloadDeletionType.ARTIST
-									),
-									onConfirmed = onDeleteDownloadAll
-								)
-								onDismissRequest()
-							},
-							colors = colors,
-							contentPadding = contentPadding
-						)
-					}
+					DownloadStatus.DOWNLOADED -> SheetActionItem(
+						icon = Icons.Outlined.Delete,
+						label = stringResource(R.string.action_delete_download),
+						onDismissRequest = onDismissRequest,
+						onClick = {
+							downloadDeletionHandler.requestDelete(
+								target = DeleteDownloadTarget.Collection(
+									name = artist.name,
+									songIds = emptyList(),
+									type = DownloadDeletionType.ARTIST
+								),
+								onConfirmed = onDeleteDownloadAll
+							)
+						},
+						dismissOnClick = false
+					)
 
-					DownloadStatus.FAILED -> {
-						ListItem(
-							content = {
-								Text(
-									text = stringResource(R.string.info_download_failed),
-									color = MaterialTheme.colorScheme.error
-								)
-							},
-							supportingContent = {
-								Text(
-									text = stringResource(R.string.info_click_to_retry),
-									color = MaterialTheme.colorScheme.error,
-									style = MaterialTheme.typography.labelSmall
-								)
-							},
-							leadingContent = {
-								Icon(
-									Icons.Outlined.DownloadOff,
-									null,
-									tint = MaterialTheme.colorScheme.error
-								)
-							},
-							onClick = {
-								onDownloadAll?.invoke()
-								onDismissRequest()
-							},
-							colors = colors,
-							contentPadding = contentPadding
-						)
-					}
+					DownloadStatus.FAILED -> SheetActionItem(
+						icon = Icons.Outlined.DownloadOff,
+						label = stringResource(R.string.info_download_failed),
+						labelColor = MaterialTheme.colorScheme.error,
+						iconTint = MaterialTheme.colorScheme.error,
+						supportingContent = {
+							Text(
+								text = stringResource(R.string.info_click_to_retry),
+								color = MaterialTheme.colorScheme.error,
+								style = MaterialTheme.typography.labelSmall
+							)
+						},
+						onDismissRequest = onDismissRequest,
+						onClick = { onDownloadAll?.invoke() }
+					)
 
-					else -> {
-						ListItem(
-							content = { Text(stringResource(R.string.action_download)) },
-							leadingContent = { Icon(Icons.Outlined.Download, null) },
-							onClick = {
-								onDownloadAll?.invoke()
-								onDismissRequest()
-							},
-							colors = colors,
-							contentPadding = contentPadding
-						)
-					}
+					else -> SheetActionItem(
+						icon = Icons.Outlined.Download,
+						label = stringResource(R.string.action_download),
+						onDismissRequest = onDismissRequest,
+						onClick = { onDownloadAll?.invoke() }
+					)
 				}
 			} else if (onDownloadAll != null) {
-				ListItem(
-					content = { Text(stringResource(R.string.action_download)) },
-					leadingContent = { Icon(Icons.Outlined.Download, null) },
-					onClick = {
-						onDownloadAll()
-						onDismissRequest()
-					},
-					colors = colors,
-					contentPadding = contentPadding
+				SheetActionItem(
+					icon = Icons.Outlined.Download,
+					label = stringResource(R.string.action_download),
+					onDismissRequest = onDismissRequest,
+					onClick = { onDownloadAll() }
 				)
 			}
 		}

@@ -1,65 +1,134 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.domain.server.jellyfin
 
 import android.content.Context
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.exception.InvalidContentException
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
+import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.api.operations.AuthenticationApi
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
 import paige.navic.BuildConfig
+import paige.navic.database.dao.RadioDao
+import paige.navic.domain.manager.session.account.AccountStore
+import paige.navic.domain.server.AuthorizationData
+import paige.navic.domain.server.DatabaseRadioServer
 import paige.navic.domain.server.InvalidCredentialsException
 import paige.navic.domain.server.MusicServer
-import paige.navic.domain.server.MusicServerFactory
-import paige.navic.domain.server.ServerCredentials
+import paige.navic.domain.server.RemoteMusicServerFactory
 import paige.navic.domain.server.ServerException
+import paige.navic.domain.server.ServerType
+import paige.navic.domain.server.UserCredentials
 import java.util.UUID
 
 class JellyfinMusicServerFactory(
-	private val context: Context
-) : MusicServerFactory {
+	private val context: Context,
+	private val okHttpClient: OkHttpClient,
+	private val radioDao: RadioDao,
+	private val accountStore: AccountStore
+) : RemoteMusicServerFactory {
 
-	private val jellyfin by lazy {
-		createJellyfin {
-			context = this@JellyfinMusicServerFactory.context
-			clientInfo = ClientInfo(name = "Navic", version = BuildConfig.VERSION_NAME)
-		}
+	private val clientInfo by lazy {
+		ClientInfo(
+			name = "Navic",
+			version = BuildConfig.VERSION_NAME.removePrefix("v")
+		)
 	}
 
-	override fun create(baseUrl: String, credentials: ServerCredentials): MusicServer {
-		val jellyfinCreds = credentials as? ServerCredentials.Jellyfin
-		val accessToken = jellyfinCreds?.accessToken
-		val userIdString =
-			jellyfinCreds?.userId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+	private fun jellyfin(client: OkHttpClient) = createJellyfin {
+		context = this@JellyfinMusicServerFactory.context
+		clientInfo = this@JellyfinMusicServerFactory.clientInfo
+		apiClientFactory = OkHttpFactory(client)
+	}
 
-		val apiClient = jellyfin.createApi(
+	private val jellyfin by lazy { jellyfin(okHttpClient) }
+
+	override fun create(baseUrl: String, authorization: AuthorizationData): MusicServer {
+		val jellyfinToken = authorization as? AuthorizationData.JellyfinToken
+		val userIdString =
+			jellyfinToken?.userId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+
+		var api: ApiClient? = null
+		val retryingClient = okHttpClient.newBuilder()
+			.addInterceptor { chain ->
+				val response = chain.proceed(chain.request())
+				if (response.code != 401) return@addInterceptor response
+
+				// the stored token was revoked or expired: log in again and replay once
+				val freshToken = runBlocking { refreshToken() } ?: return@addInterceptor response
+				response.close()
+				api?.update(accessToken = freshToken)
+
+				val retry = chain.request().newBuilder()
+					.header(
+						"Authorization",
+						AuthorizationHeaderBuilder.buildHeader(
+							clientName = api?.clientInfo?.name ?: clientInfo.name,
+							clientVersion = api?.clientInfo?.version ?: clientInfo.version,
+							deviceId = api?.deviceInfo?.id.orEmpty(),
+							deviceName = api?.deviceInfo?.name.orEmpty(),
+							accessToken = freshToken
+						)
+					)
+					.build()
+				chain.proceed(retry)
+			}
+			.build()
+
+		val apiClient = jellyfin(retryingClient).createApi(
 			baseUrl = baseUrl,
-			accessToken = accessToken
+			accessToken = jellyfinToken?.accessToken
 		)
+		api = apiClient
 
 		return JellyfinMusicServer(
 			api = apiClient,
 			baseUrl = baseUrl,
 			userId = UUID.fromString(userIdString),
-			accessToken = accessToken ?: ""
+			radioServer = DatabaseRadioServer(radioDao)
 		)
 	}
 
-	suspend fun authenticate(baseUrl: String, username: String, password: String): ServerCredentials.Jellyfin {
+	private suspend fun refreshToken(): String? {
+		val account = accountStore.activeAccount ?: return null
+		val credentials = account.credentials() as? UserCredentials.Password ?: return null
+		val refreshed = runCatching {
+			authenticate(account.baseUrl, credentials, ServerType.JELLYFIN)
+		}.getOrNull() as? AuthorizationData.JellyfinToken ?: return null
+
+		accountStore.updateJellyfinAuthorization(
+			account.id,
+			refreshed.accessToken,
+			refreshed.userId
+		)
+		return refreshed.accessToken
+	}
+
+	override suspend fun authenticate(
+		baseUrl: String,
+		credentials: UserCredentials,
+		serverType: ServerType
+	): AuthorizationData {
+		val jellyfinCredentials = credentials as? UserCredentials.Password
+			?: throw IllegalArgumentException("Jellyfin factory requires Jellyfin credentials")
 		val apiClient = jellyfin.createApi(baseUrl = baseUrl)
 		val authApi = AuthenticationApi(apiClient)
 
 		val authResult = try {
 			authApi.authenticateUserByName(
 				data = org.jellyfin.sdk.model.api.AuthenticateUserByName(
-					username = username,
-					pw = password
+					username = jellyfinCredentials.username,
+					pw = jellyfinCredentials.password
 				)
 			).content
 		} catch (e: InvalidStatusException) {
@@ -79,8 +148,7 @@ class JellyfinMusicServerFactory(
 		val token = authResult.accessToken ?: throw InvalidCredentialsException("No access token returned from Jellyfin")
 		val userId = authResult.user?.id ?: throw InvalidCredentialsException("No user ID returned from Jellyfin")
 
-		return ServerCredentials.Jellyfin(
-			username = username,
+		return AuthorizationData.JellyfinToken(
 			accessToken = token,
 			userId = userId.toString()
 		)

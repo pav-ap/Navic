@@ -1,6 +1,6 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
@@ -19,10 +19,13 @@ configurations.all {
 }
 
 val isTaskRelease =
-	gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+	gradle.startParameter.taskNames.any {
+		it.contains("release", ignoreCase = true) || it.endsWith("ci", ignoreCase = true)
+	}
 
 android {
 	namespace = "paige.navic"
+	ndkVersion = libs.versions.android.ndk.get()
 
 	buildFeatures {
 		resValues = true
@@ -44,6 +47,8 @@ android {
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
 		versionCode = 61
 		versionName = "v1.0.0-beta02"
+
+		buildConfigField("boolean", "CI_BUILD", "false")
 
 		ndk {
 			abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
@@ -73,6 +78,14 @@ android {
 			applicationIdSuffix = ".debug"
 			resValue("string", "app_name", "Navic (Dev)")
 		}
+
+		create("ci") {
+			initWith(getByName("release"))
+			applicationIdSuffix = ".ci"
+			matchingFallbacks += "release"
+			resValue("string", "app_name", "Navic (CI)")
+			buildConfigField("boolean", "CI_BUILD", "true")
+		}
 	}
 
 	defaultConfig {
@@ -97,9 +110,17 @@ android {
 		val commitBranchName = git("branch", "--show-current")
 
 		buildConfigField("String", "GIT_COMMIT_HASH", commitHash?.wrapString() ?: "\"unknown\"")
-		buildConfigField("String", "GIT_COMMIT_MESSAGE", commitMessage?.wrapString() ?: "\"unknown\"")
+		buildConfigField(
+			"String",
+			"GIT_COMMIT_MESSAGE",
+			commitMessage?.wrapString() ?: "\"unknown\""
+		)
 		buildConfigField("String", "GIT_COMMIT_AUTHOR", commitAuthor?.wrapString() ?: "\"unknown\"")
-		buildConfigField("String", "GIT_BRANCH_NAME", commitBranchName?.wrapString() ?: "\"unknown\"")
+		buildConfigField(
+			"String",
+			"GIT_BRANCH_NAME",
+			commitBranchName?.wrapString() ?: "\"unknown\""
+		)
 	}
 
 	flavorDimensions += "version"
@@ -108,11 +129,13 @@ android {
 			dimension = "version"
 			isDefault = true
 			buildConfigField("boolean", "FDROID", "false")
+			matchingFallbacks += listOf("minimal")
 		}
 		create("fdroid") {
 			dimension = "version"
-			description = "removes Discord RPC and update checker features"
+			description = "removes Discord RPC, Cronet GMS provider and update checker features"
 			buildConfigField("boolean", "FDROID", "true")
+			matchingFallbacks += listOf("minimal")
 		}
 	}
 
@@ -127,10 +150,6 @@ android {
 			excludes += "/org/bouncycastle/**"
 			excludes += "/META-INF/{AL2.0,LGPL2.1}"
 		}
-
-		jniLibs {
-			keepDebugSymbols.add("**/*.so")
-		}
 	}
 
 	dependenciesInfo {
@@ -140,7 +159,15 @@ android {
 }
 
 androidComponents {
+	beforeVariants(selector().withBuildType("ci")) { variantBuilder ->
+		if (variantBuilder.productFlavors.any { it.second == "fdroid" })
+			variantBuilder.enable = false
+	}
 	onVariants { variant ->
+		// release .so are stripped by the strip*DebugSymbols task; debug keeps symbols
+		if (variant.buildType == "debug") {
+			variant.packaging.jniLibs.keepDebugSymbols.add("**/*.so")
+		}
 		variant.outputs.forEach { output ->
 			output.outputFileName = if (variant.flavorName == "fdroid") {
 				"Navic.fdroid.apk"
@@ -148,26 +175,35 @@ androidComponents {
 				"Navic.apk"
 			}
 		}
-	}
-	onVariants(selector().withBuildType("release")) {
-		it.packaging.resources.excludes.apply {
-			add("/**/*.version")
-			add("/kotlin-tooling-metadata.json")
-			add("/DebugProbesKt.bin")
-			add("/**/*.kotlin_builtins")
+		if (variant.buildType == "release" || variant.buildType == "ci") {
+			variant.packaging.resources.excludes.apply {
+				add("/**/*.version")
+				add("/kotlin-tooling-metadata.json")
+				add("/DebugProbesKt.bin")
+				add("/**/*.kotlin_builtins")
+			}
 		}
 	}
 }
 
 dependencies {
+	implementation(project(":core:cast"))
 	implementation(project(":core:common"))
+	implementation(project(":core:data"))
 	implementation(project(":core:database"))
 	implementation(project(":core:designsystem"))
 	implementation(project(":core:icons"))
+	implementation(project(":core:metadata"))
 	implementation(project(":core:model"))
+	implementation(project(":core:navigation"))
+	implementation(project(":core:playback"))
 	implementation(project(":core:preferences"))
 	implementation(project(":core:server"))
+	implementation(project(":core:stream-cache"))
+	implementation(project(":core:ui"))
 	implementation(project(":core:widgets"))
+	implementation(project(":vendor:musikr"))
+	implementation(project(":feature:imagemanip"))
 
 	// Compose
 	implementation(libs.compose.runtime)
@@ -179,7 +215,6 @@ dependencies {
 
 	// Androidx
 	implementation(libs.androidx.activity.compose)
-	implementation(libs.androidx.appcompat)
 	implementation(libs.androidx.lifecycle.viewmodel)
 	implementation(libs.androidx.lifecycle.runtime)
 	implementation(libs.androidx.lifecycle.process)
@@ -189,6 +224,7 @@ dependencies {
 	implementation(libs.androidx.room3.runtime)
 	implementation(libs.androidx.navigation3.ui)
 	implementation(libs.androidx.media3.exoplayer)
+	implementation(libs.androidx.media3.hls)
 	implementation(libs.androidx.media3.session)
 	implementation(libs.androidx.media3.datasource.okhttp)
 	implementation(libs.androidx.media3.decoder.ffmpeg)
@@ -211,6 +247,10 @@ dependencies {
 	implementation(libs.coil.network.ktor3)
 	implementation(libs.coil.gif)
 
+	// HTTP/3
+	"defaultImplementation"(libs.cronet.okhttp)
+	"defaultImplementation"(libs.play.services.cronet)
+
 	// Compose 3rd party
 	implementation(libs.kmpalette.core)
 	implementation(libs.kmpalette.network)
@@ -221,6 +261,7 @@ dependencies {
 	// Paging
 	implementation(libs.androidx.paging.common)
 	implementation(libs.androidx.paging.compose)
+	implementation(libs.androidx.paging.runtime)
 	implementation(libs.androidx.room3.paging)
 
 	// Misc
@@ -233,7 +274,7 @@ dependencies {
 	implementation(libs.jellyfin.core)
 	implementation(libs.jellyfin.model)
 	"defaultImplementation"(libs.antisocialcord)
-	implementation(libs.cryptohash)
-	implementation(libs.mimetypes)
 	implementation(libs.kotlinx.coroutines.guava)
+	implementation(libs.juniversalchardet)
+
 }

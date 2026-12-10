@@ -1,12 +1,11 @@
 /*
- * Navic, a Subsonic music streaming app for Android
- * Copyright (c) 2026 paige
+ * Navic - https://codeberg.org/paige/Navic
+ * Copyright (c) 2026 paige & contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package paige.navic.ui.screen.settings
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,32 +18,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessResumed
 import org.koin.compose.koinInject
 import paige.navic.R
-import paige.navic.di.LocalNavStack
-import paige.navic.di.LocalSizeClass
-import paige.navic.preferences.PreferenceManager
+import paige.navic.core.navigation.LocalNavStack
+import paige.navic.core.navigation.Screen
+import paige.navic.core.ui.component.SegmentedListButton
+import paige.navic.core.ui.component.SegmentedListButtonDefaults
+import paige.navic.core.ui.component.SegmentedListItem
+import paige.navic.core.ui.component.SegmentedListItemDefaults
+import paige.navic.core.ui.component.dialog.FormDialog
+import paige.navic.core.ui.component.toolbar.NestedTopBar
+import paige.navic.core.ui.component.toolbar.NestedTopBarDefaults
+import paige.navic.designsystem.theme.LocalSizeClass
+import paige.navic.domain.cast.CastController
 import paige.navic.domain.manager.ui.SnackBarManager
-import paige.navic.ui.component.common.SegmentedListButton
-import paige.navic.ui.component.common.SegmentedListButtonDefaults
-import paige.navic.ui.component.common.SegmentedListItem
-import paige.navic.ui.component.common.SegmentedListItemDefaults
-import paige.navic.ui.component.dialog.FormDialog
-import paige.navic.ui.component.layout.NestedTopBar
-import paige.navic.ui.component.layout.NestedTopBarDefaults
-import paige.navic.ui.navigation.Screen
+import paige.navic.preferences.PreferenceManager
 import paige.navic.ui.screen.settings.component.SettingsGroup
 import paige.navic.ui.screen.settings.component.SettingsGroupDefaults
 import paige.navic.ui.screen.settings.component.SettingsNavItem
-import paige.navic.util.MiscUtils
+import paige.navic.ui.screen.settings.component.SettingsToggleItem
+import paige.navic.util.rebirth
 
 @Composable
 fun SettingsDeveloperScreen() {
@@ -54,6 +57,12 @@ fun SettingsDeveloperScreen() {
 	var exceptionConfirmationShown by rememberSaveable { mutableStateOf(false) }
 	val preferenceManager = koinInject<PreferenceManager>()
 	val snackBarManager = koinInject<SnackBarManager>()
+	val castController = koinInject<CastController>()
+	val context = LocalContext.current
+
+	LaunchedEffect(Unit) {
+		castController.setShowAirPlayDuplicates(preferenceManager.showAirPlayDuplicates)
+	}
 
 	Scaffold(
 		topBar = {
@@ -77,8 +86,6 @@ fun SettingsDeveloperScreen() {
 					.padding(horizontal = 16.dp),
 				verticalArrangement = Arrangement.spacedBy(SettingsGroupDefaults.GapBetweenGroups)
 			) {
-				val context = koinInject<Context>()
-
 				SettingsGroup {
 					SettingsNavItem(
 						onClick = {
@@ -102,6 +109,21 @@ fun SettingsDeveloperScreen() {
 				}
 
 				SettingsGroup {
+					SettingsToggleItem(
+						checked = preferenceManager.showAirPlayDuplicates,
+						onCheckedChange = { enabled ->
+							preferenceManager.showAirPlayDuplicates = enabled
+							castController.setShowAirPlayDuplicates(enabled)
+						},
+						shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 1),
+						supportingContent = {
+							Text(stringResource(R.string.subtitle_show_airplay_duplicates))
+						},
+						content = { Text(stringResource(R.string.title_show_airplay_duplicates)) }
+					)
+				}
+
+				SettingsGroup {
 					SegmentedListItem(
 						onClick = { snackBarManager.notify(R.string.action_test_snack_bar) },
 						content = { Text(stringResource(R.string.action_test_snack_bar)) },
@@ -115,7 +137,7 @@ fun SettingsDeveloperScreen() {
 					)
 					SegmentedListItem(
 						onClick = {
-							MiscUtils.triggerRebirth(context)
+							context.rebirth()
 						},
 						content = { Text(stringResource(R.string.action_restart_application)) },
 						shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 3)
