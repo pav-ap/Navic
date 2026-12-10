@@ -66,12 +66,22 @@ fun DomainSongListType.toSqlQuery(
 		DomainSongListType.Random -> "RANDOM()"
 		DomainSongListType.Rating -> "COALESCE(userRating, 0) DESC, LOWER(title) ASC"
 		DomainSongListType.Year -> "COALESCE(year, 0) DESC, LOWER(title) ASC"
+		DomainSongListType.Alphabetical -> "LOWER(title) ASC"
+		// Tracks with no BPM sort to the end in both directions, so reversing
+		// the order doesn't fill the top of the list with unknown tempos.
+		DomainSongListType.Bpm -> "(bpm IS NULL), bpm ASC, LOWER(title) ASC"
 		is DomainSongListType.ByArtist -> "playCount DESC, LOWER(title) ASC"
 		is DomainSongListType.ByGenre -> "playCount DESC, LOWER(title) ASC"
 	}
 
 	if (reversed && (this != DomainSongListType.Random)) {
-		orderBy = orderBy.reverseOrder()
+		orderBy = if (this == DomainSongListType.Bpm) {
+			// Reverse the tempo but keep untagged tracks at the bottom, which
+			// reverseOrder() can't do because it would flip the null guard too.
+			"(bpm IS NULL), bpm DESC, LOWER(title) DESC"
+		} else {
+			orderBy.reverseOrder()
+		}
 	}
 
 	if (randomOrder) {

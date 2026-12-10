@@ -50,7 +50,8 @@ fun SongRow(
 				MarqueeText(
 					buildSongInfoString(
 						song = song,
-						showPlayCount = true
+						showPlayCount = true,
+						showBpm = true
 					)
 				)
 				val userRating = song.userRating

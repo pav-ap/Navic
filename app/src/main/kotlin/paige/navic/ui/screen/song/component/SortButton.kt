@@ -31,7 +31,9 @@ fun SongListScreenSortButton(
 			DomainSongListType.Newest,
 			DomainSongListType.Random,
 			DomainSongListType.Rating,
-			DomainSongListType.Year
+			DomainSongListType.Year,
+			DomainSongListType.Alphabetical,
+			DomainSongListType.Bpm
 		)
 	}
 	SortMenuButton(nested) { onDismissRequest ->
