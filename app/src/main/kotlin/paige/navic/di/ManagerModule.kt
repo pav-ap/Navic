@@ -34,6 +34,7 @@ import paige.navic.domain.fcast.FCastManager
 import paige.navic.domain.manager.playback.AudioGainManager
 import paige.navic.domain.manager.playback.EqualizerManager
 import paige.navic.domain.manager.playback.SleepTimerManager
+import paige.navic.domain.manager.runtime.ExportManager
 import paige.navic.domain.manager.runtime.NotificationManager
 import paige.navic.domain.manager.runtime.PermissionManager
 import paige.navic.domain.manager.runtime.ShortcutManager
@@ -174,6 +175,7 @@ val managerModule = module {
 	singleOf(::DownloadProgress)
 	singleOf(::DownloadProcessor)
 	singleOf(::EqualizerManager)
+	singleOf(::ExportManager)
 	singleOf(::FCastManager)
 	singleOf(::DlnaManager)
 	singleOf(::RaopManager)

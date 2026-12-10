@@ -141,6 +141,7 @@ fun SettingsDataStorageScreen() {
 	var pendingDownloadStorage by remember { mutableStateOf<DownloadStorage?>(null) }
 
 	val isReachable by viewModel.isReachable.collectAsStateWithLifecycle()
+	val exportState by viewModel.exportState.collectAsStateWithLifecycle()
 
 	val calculating = stringResource(R.string.info_status_calculating)
 	var imageCacheSizeMb by remember { mutableStateOf(calculating) }
@@ -441,7 +442,7 @@ fun SettingsDataStorageScreen() {
 							},
 							content = { Text(stringResource(R.string.option_download_location)) },
 							label = { it.label() },
-							shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 4)
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 0, count = 5)
 						)
 
 						SettingsToggleItem(
@@ -454,14 +455,14 @@ fun SettingsDataStorageScreen() {
 							supportingContent = {
 								Text(stringResource(R.string.subtitle_pause_downloads_on_metered))
 							},
-							shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 4)
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 1, count = 5)
 						)
 
 						SegmentedListItem(
 							onClick = { showConfirmDeletionDialog = true },
 							content = { Text(stringResource(R.string.option_confirm_download_deletion)) },
 							supportingContent = { Text(stringResource(R.string.subtitle_confirm_download_deletion)) },
-							shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 4)
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 2, count = 5)
 						)
 
 						SegmentedListItem(
@@ -561,9 +562,53 @@ fun SettingsDataStorageScreen() {
 								}
 							},
 							trailingContent = offlineIcon,
-							shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = 4)
-						)
-					}
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 3, count = 5)
+							)
+
+							SegmentedListItem(
+							onClick = {
+								if (exportState.isRunning) {
+									viewModel.clearExportState()
+								} else {
+									viewModel.exportDownloads()
+								}
+							},
+							enabled = viewModel.isExportSupported && downloadCount > 0,
+							content = { Text(stringResource(R.string.option_export_downloads)) },
+							supportingContent = {
+								Text(
+									text = when {
+										exportState.notSupported ->
+											stringResource(R.string.error_export_unsupported)
+
+										exportState.isRunning && exportState.progress != null ->
+											stringResource(
+												R.string.info_export_progress,
+												exportState.progress?.done ?: 0,
+												exportState.progress?.total ?: 0
+											)
+
+										exportState.finished -> {
+											val progress = exportState.progress
+											if (progress == null || progress.total == 0) {
+												stringResource(R.string.info_export_nothing)
+											} else {
+												stringResource(
+													R.string.info_export_finished,
+													progress.exported,
+													progress.skipped,
+													progress.failed
+												)
+											}
+										}
+
+										else -> stringResource(R.string.subtitle_export_downloads)
+									}
+								)
+							},
+							shapes = SegmentedListItemDefaults.segmentedShapes(index = 4, count = 5)
+							)
+							}
 				}
 				SettingsGroup(title = { Text(stringResource(R.string.title_storage_usage)) }) {
 					val storageUsageCount =

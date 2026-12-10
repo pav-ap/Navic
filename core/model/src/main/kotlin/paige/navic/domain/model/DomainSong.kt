@@ -16,6 +16,9 @@ interface SongInfo {
 	val albumTitle: String?
 	val year: Int?
 	val playCount: Int
+	/** Tempo in beats per minute, when the server or tag supplied one. */
+	val bpm: Int?
+		get() = null
 	val isExternal: Boolean
 	val artists: List<DomainSongArtist>
 	val albumArtists: List<DomainSongArtist>
@@ -41,7 +44,7 @@ data class DomainSong(
 	val genres: List<String>,
 	val moods: List<String>,
 	val duration: Duration,
-	val bpm: Int?,
+	override val bpm: Int?,
 	val contributors: List<DomainContributor>,
 	override val playCount: Int = 0,
 	val userRating: Int?,
