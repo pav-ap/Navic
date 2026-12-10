@@ -13,7 +13,7 @@
 	<li><b>Share music</b>: share links to music to your friends\*</li>
 	<li><b>Android Auto</b>: control music playback through Android Auto</li>
 	<li><b>Casting</b>: cast music to supported devices (with FCast/GCast, AirPlay 1/2 and DLNA) over the  network</li>
-	<li><b>Lightweight</b>: Navic is fast, small (~15MB), and uses minimal resources (~150-300MB RAM)</li>
+	<li><b>Lightweight</b>: Navic is fast, small (~20MB), and uses minimal resources (~150-300MB RAM)</li>
 	<li><b>Compatible</b>: supports older devices and most Subsonic servers</li>
 </ul>
 
