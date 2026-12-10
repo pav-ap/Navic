@@ -30,7 +30,7 @@ Free and open source Android music player for Subsonic, Navidrome, Jellyfin, and
 * **Android Auto**: control music playback through Android Auto
 * **Casting**: cast music to supported devices (with FCast/GCast, AirPlay 1/2 and DLNA) over the
   network
-* **Lightweight**: Navic is fast, small (~15MB), and uses minimal resources (~150-300MB RAM)
+* **Lightweight**: Navic is fast, small (~20MB), and uses minimal resources (~150-300MB RAM)
 * **Compatible**: supports older devices and most Subsonic
   servers
   ([LMS](https://github.com/epoupon/lms), [gonic](https://github.com/sentriz/gonic), [Navidrome](https://navidrome.org),
