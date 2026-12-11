@@ -143,6 +143,7 @@ fun SongSheet(
 					MarqueeText(
 						buildSongInfoString(
 							song = song,
+							showBpm = true,
 							onClickArtist = {
 								onDismissRequest()
 								backStack.add(Screen.ArtistDetail(it))

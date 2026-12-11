@@ -87,7 +87,6 @@ import paige.navic.ui.screen.collection.component.CollectionDetailScreenTopBar
 import paige.navic.ui.screen.collection.component.DiscTitleHeading
 import paige.navic.ui.screen.collection.viewmodel.CollectionDetailViewModel
 import paige.navic.ui.screen.playlist.dialog.PlaylistUpdateDialog
-import paige.navic.ui.screen.playlist.component.PlaylistSongSortButton
 import paige.navic.ui.util.rememberColorSchemeFromCoverArt
 
 @Composable
@@ -107,6 +106,8 @@ fun CollectionDetailScreen(
 
 	val state by viewModel.uiState.collectAsStateWithLifecycle()
 	val pagedPlaylistSongs = viewModel.pagedSongs.collectAsLazyPagingItems()
+	val playlistSongSort by viewModel.playlistSongSort.collectAsStateWithLifecycle()
+	val playlistSongSortReversed by viewModel.playlistSongSortReversed.collectAsStateWithLifecycle()
 	val collection = state.data?.collection
 
 	val selectedAlbum = state.data?.selectedAlbum
@@ -197,7 +198,11 @@ fun CollectionDetailScreen(
 					} else null,
 					starred = state.data?.starred,
 					onSetStarred = { viewModel.starCollection(it) },
-					refreshCollection = { viewModel.refreshCollection(false) }
+					refreshCollection = { viewModel.refreshCollection(false) },
+					playlistSongSort = playlistSongSort,
+					onSetPlaylistSongSort = viewModel::setPlaylistSongSort,
+					playlistSongSortReversed = playlistSongSortReversed,
+					onSetPlaylistSongSortReversed = viewModel::setPlaylistSongSortReversed
 				)
 			},
 			bottomBar = { RootBottomBarSpace() }

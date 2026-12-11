@@ -23,9 +23,12 @@ import paige.navic.core.ui.component.StarredTitle
 import paige.navic.core.ui.component.toolbar.NestedTopBar
 import paige.navic.domain.model.DomainAlbum
 import paige.navic.domain.model.DomainAlbumInfo
+import paige.navic.domain.model.DomainPlaylist
+import paige.navic.domain.model.DomainPlaylistSongSort
 import paige.navic.domain.model.DomainSongCollection
 import paige.navic.ui.component.common.OverflowMenuButton
 import paige.navic.ui.component.sheet.CollectionSheet
+import paige.navic.ui.screen.playlist.component.PlaylistSongSortButton
 import paige.navic.ui.screen.playlist.dialog.PlaylistUpdateDialog
 
 @Composable
@@ -42,7 +45,11 @@ fun CollectionDetailScreenTopBar(
 	onSetRating: ((Int) -> Unit)?,
 	starred: Boolean?,
 	onSetStarred: ((Boolean) -> Unit)? = null,
-	refreshCollection: () -> Unit
+	refreshCollection: () -> Unit,
+	playlistSongSort: DomainPlaylistSongSort? = null,
+	onSetPlaylistSongSort: ((DomainPlaylistSongSort) -> Unit)? = null,
+	playlistSongSortReversed: Boolean = false,
+	onSetPlaylistSongSortReversed: ((Boolean) -> Unit)? = null
 ) {
 	var playlistDialogShown by rememberSaveable { mutableStateOf(false) }
 	val backStack = LocalNavStack.current
@@ -62,6 +69,15 @@ fun CollectionDetailScreenTopBar(
 			}
 		},
 		actions = {
+			if (collection is DomainPlaylist && playlistSongSort != null && onSetPlaylistSongSort != null) {
+				PlaylistSongSortButton(
+					nested = true,
+					selectedSorting = playlistSongSort,
+					onSetSorting = onSetPlaylistSongSort,
+					selectedReversed = playlistSongSortReversed,
+					onSetReversed = { onSetPlaylistSongSortReversed?.invoke(it) }
+				)
+			}
 			OverflowMenuButton(onOpen = { refreshCollection() }) { onDismissRequest ->
 				if (collection != null) {
 					CollectionSheet(

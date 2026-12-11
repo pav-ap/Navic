@@ -81,7 +81,12 @@ fun SongListScreenItem(
 			supportingContent = {
 				Column {
 					MarqueeText(
-						buildSongInfoString(song, showAlbum = false, showYear = false)
+						buildSongInfoString(
+							song,
+							showAlbum = false,
+							showYear = false,
+							showBpm = true
+						)
 					)
 					val userRating = song.userRating
 					if (userRating != null && userRating != 0) {
