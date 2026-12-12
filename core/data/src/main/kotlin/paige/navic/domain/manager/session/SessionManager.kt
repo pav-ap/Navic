@@ -116,6 +116,13 @@ class SessionManager(
 	val commandFlow: CommandFlowServer?
 		get() = provider as? CommandFlowServer
 
+	/**
+	 * Credentials of the active account, for features that talk to the server's
+	 * REST API directly instead of going through the provider.
+	 */
+	val authorization: AuthorizationData?
+		get() = accountStore.activeAccount?.authorization()
+
 	init {
 		val account = accountStore.activeAccount
 		if (account != null && account.hasCredentials) {

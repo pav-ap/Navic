@@ -45,7 +45,7 @@ android {
 	defaultConfig {
 		applicationId = "nz.pavstacey.navic"
 		targetSdk = libs.versions.android.targetSdk.get().toInt()
-		versionCode = 63
+		versionCode = 64
 		versionName = "v1.0.0-beta03"
 
 		buildConfigField("boolean", "CI_BUILD", "false")
@@ -87,7 +87,7 @@ android {
 
 		debug {
 			applicationIdSuffix = ".debug"
-			versionNameSuffix = "-bpm2"
+			versionNameSuffix = "-bpm3"
 			resValue("string", "app_name", "Navic BPM")
 			// Opt-in minified debug build for a release-sized APK: -Pnavic.minify=true
 			if (findProperty("navic.minify")?.toString() == "true") {

@@ -51,6 +51,7 @@ import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongArtist
 import paige.navic.domain.model.settings.ExplicitContentPlayback
 import paige.navic.domain.model.settings.ReplayGainMode
+import paige.navic.domain.model.state.PlaybackOutput
 import paige.navic.domain.model.state.PlaybackSource
 import paige.navic.domain.model.state.PlayerUiState
 import paige.navic.domain.repository.QueueRepository
@@ -257,6 +258,8 @@ class ExoControllerHandler(
 	}
 
 	fun updateCurrentSong(mediaItem: MediaItem?) {
+		// while the server is playing, the polled jukebox status owns these fields
+		if (state.value.output == PlaybackOutput.Server) return
 		state.update { it.copy(currentIndex = controller.currentMediaItemIndex) }
 		val currentSong = mediaItem?.let { queueRepository.songForId(it.mediaId) }
 
@@ -287,6 +290,8 @@ class ExoControllerHandler(
 
 	fun updatePlaybackState() {
 		scope.launch {
+			// the paused phone player must not overwrite the server's state
+			if (state.value.output == PlaybackOutput.Server) return@launch
 			val isLoading = controller.playbackState == Player.STATE_BUFFERING
 			val isPaused = (!controller.playWhenReady ||
 				controller.playbackState == Player.STATE_ENDED ||

@@ -31,5 +31,7 @@ data class PlayerUiState(
 	val playbackMimeType: String? = null,
 	val playbackSource: PlaybackSource = PlaybackSource.Streaming,
 	val isTranscode: Boolean = false,
-	val isQueueModified: Boolean = false
+	val isQueueModified: Boolean = false,
+	val output: PlaybackOutput = PlaybackOutput.Phone,
+	val jukeboxError: String? = null
 )

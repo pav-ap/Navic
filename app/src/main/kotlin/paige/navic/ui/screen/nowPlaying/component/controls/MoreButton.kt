@@ -29,6 +29,9 @@ import paige.navic.core.navigation.Screen
 import paige.navic.database.entity.toQueueSong
 import paige.navic.designsystem.theme.NavicTheme
 import paige.navic.domain.model.DomainPlaylist
+import paige.navic.domain.manager.session.SessionManager
+import paige.navic.domain.manager.session.SessionState
+import paige.navic.domain.model.state.PlaybackOutput
 import paige.navic.icons.Icons
 import paige.navic.icons.outlined.MoreHoriz
 import paige.navic.playback.PlayerRepository
@@ -46,6 +49,12 @@ fun NowPlayingMoreButton(
 	val backStack = LocalNavStack.current
 	val player = koinInject<PlayerRepository>()
 	val playerState by player.uiState.collectAsStateWithLifecycle()
+	val sessionManager = koinInject<SessionManager>()
+	val sessionState by sessionManager.sessionState.collectAsStateWithLifecycle()
+	val canUseJukebox = (sessionState as? SessionState.Authenticated)
+		?.currentUser
+		?.roles
+		?.any { it.equals("jukebox", ignoreCase = true) } == true
 	val song = playerState.currentSong
 	var expanded by remember { mutableStateOf(false) }
 	var sleepTimerSheetShown by rememberSaveable { mutableStateOf(false) }
@@ -112,6 +121,19 @@ fun NowPlayingMoreButton(
 				onPlaybackSpeed = {
 					expanded = false
 					backStack.add(Screen.PlaybackSpeed)
+				},
+				showOutputToggle = canUseJukebox && playerState.currentSong != null,
+				serverOutputActive = playerState.output == PlaybackOutput.Server,
+				onToggleServerOutput = if (canUseJukebox) {
+					{
+						if (playerState.output == PlaybackOutput.Server) {
+							player.usePhoneOutput()
+						} else {
+							player.useServerOutput()
+						}
+					}
+				} else {
+					null
 				}
 			)
 		}

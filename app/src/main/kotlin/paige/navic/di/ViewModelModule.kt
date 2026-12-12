@@ -17,6 +17,7 @@ import paige.navic.domain.model.DomainFilter
 import paige.navic.domain.model.DomainPlaylistListType
 import paige.navic.domain.model.DomainSongListType
 import paige.navic.playback.PlayerRepository
+import paige.navic.playback.jukebox.JukeboxClient
 import paige.navic.playback.exoplayer.ExoPlaybackService
 import paige.navic.ui.component.dialog.DeletionViewModel
 import paige.navic.ui.screen.album.viewmodel.AlbumListViewModel
@@ -54,6 +55,7 @@ import paige.navic.util.network.NavicAddressHelper
 
 val viewModelModule = module {
 	singleOf(::NavtabsConfigStore)
+	single { JukeboxClient(sessionManager = get(), okHttpClient = get()) }
 	single<PlayerRepository> {
 		PlayerRepository(
 			application = androidApplication(),
@@ -71,7 +73,8 @@ val viewModelModule = module {
 			playbackThread = get(),
 			castController = get(),
 			sessionToken = ExoPlaybackService.newSessionToken(androidApplication()),
-			playbackSignals = get()
+			playbackSignals = get(),
+			jukeboxClient = get()
 		)
 	}
 	single<NavicAddressHelper> {

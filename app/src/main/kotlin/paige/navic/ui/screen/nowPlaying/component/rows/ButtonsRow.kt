@@ -58,6 +58,7 @@ import paige.navic.icons.filled.SkipNext
 import paige.navic.icons.filled.SkipPrevious
 import paige.navic.icons.outlined.Repeat
 import paige.navic.icons.outlined.Shuffle
+import paige.navic.domain.model.state.PlaybackOutput
 import paige.navic.playback.PlayerRepository
 import paige.navic.ui.util.playPauseIconPainter
 
@@ -70,6 +71,8 @@ fun NowPlayingButtonsRow() {
 	val isPressed by interactionSource.collectIsPressedAsState()
 	val scale = remember { Animatable(1f) }
 	val enabled = playerState.currentSong != null
+	// the server's own player has no shuffle or repeat; leave those buttons inert
+	val queueEditable = enabled && playerState.output != PlaybackOutput.Server
 	val haptic = LocalHapticFeedback.current
 
 	val hapticType = if (playerState.isPaused) {
@@ -119,7 +122,7 @@ fun NowPlayingButtonsRow() {
 			onClick = {
 				player.toggleShuffle()
 			},
-			enabled = enabled,
+			enabled = queueEditable,
 		) {
 			AnimatedContent(
 				targetState = queueState.shuffleEnabled,
@@ -211,7 +214,7 @@ fun NowPlayingButtonsRow() {
 			onClick = {
 				player.toggleRepeat()
 			},
-			enabled = enabled,
+			enabled = queueEditable,
 		) {
 			AnimatedContent(
 				targetState = playerState.repeatMode,

@@ -18,6 +18,7 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,7 @@ import paige.navic.domain.model.DomainRadio
 import paige.navic.domain.model.DomainSong
 import paige.navic.domain.model.DomainSongCollection
 import paige.navic.domain.model.queue.QueueState
+import paige.navic.domain.model.state.PlaybackOutput
 import paige.navic.domain.model.state.PlayerUiState
 import paige.navic.domain.repository.PlayerStateRepository
 import paige.navic.domain.repository.QueueRepository
@@ -54,6 +56,8 @@ import paige.navic.playback.exoplayer.impl.cache.StreamCacheManager
 import paige.navic.playback.exoplayer.toBareMediaItem
 import paige.navic.playback.exoplayer.toMediaItem
 import paige.navic.playback.model.PendingQueueReplaceAction
+import paige.navic.playback.jukebox.JukeboxClient
+import paige.navic.playback.jukebox.JukeboxStatus
 import paige.navic.preferences.PreferenceManager
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -78,7 +82,8 @@ class PlayerRepository(
 	private val playbackThread: PlaybackThread,
 	val castController: CastController,
 	private val sessionToken: SessionToken,
-	private val playbackSignals: PlaybackSignals
+	private val playbackSignals: PlaybackSignals,
+	private val jukeboxClient: JukeboxClient
 ) {
 	private val _uiState = MutableStateFlow(PlayerUiState())
 	val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -97,6 +102,162 @@ class PlayerRepository(
 
 	private fun markQueueModified(modified: Boolean = true) {
 		_uiState.update { it.copy(isQueueModified = modified) }
+	}
+
+	// ---- server (jukebox) output -------------------------------------------
+	//
+	// When output == Server the phone player is paused and the queue is mirrored
+	// to the music server's own audio output over the Subsonic jukebox API. The
+	// queue of record stays in QueueRepository, so switching back to the phone
+	// needs no round trip.
+
+	private var jukeboxPollJob: Job? = null
+
+	private val isServerOutput: Boolean
+		get() = _uiState.value.output == PlaybackOutput.Server
+
+	private fun setJukeboxError(message: String?) {
+		_uiState.update { it.copy(jukeboxError = message) }
+	}
+
+	/** Fold a server status into the UI state the now playing screen renders. */
+	private fun applyJukeboxStatus(status: JukeboxStatus) {
+		val queue = queueRepository.state.value
+		val index = status.currentIndex.takeIf { it in queue.ids.indices }
+			?: _uiState.value.currentIndex
+		val song = queue.songAt(index)?.toDomainSong() ?: _uiState.value.currentSong
+		val durationMs = song?.duration?.inWholeMilliseconds ?: 0L
+		val progress = if (durationMs > 0L && status.position > 0) {
+			(status.position * 1000f / durationMs).coerceIn(0f, 1f)
+		} else {
+			0f
+		}
+		_uiState.update {
+			it.copy(
+				currentIndex = index,
+				currentSong = song ?: it.currentSong,
+				isPaused = !status.playing,
+				progress = progress,
+				isLoading = false
+			)
+		}
+	}
+
+	private suspend fun pushQueueToServer(
+		songs: List<QueueSong>,
+		index: Int,
+		offsetSeconds: Int = 0
+	) {
+		if (songs.isEmpty()) {
+			jukeboxClient.clear()
+			_uiState.update { it.copy(isPaused = true, isLoading = false) }
+			return
+		}
+		applyJukeboxStatus(jukeboxClient.set(songs.map { it.id }))
+		val target = index.coerceIn(0, songs.size - 1)
+		applyJukeboxStatus(jukeboxClient.skip(target, offsetSeconds))
+		applyJukeboxStatus(jukeboxClient.start())
+	}
+
+	/**
+	 * Append songs to the server's playlist, starting it if it was idle. The
+	 * local queue is kept in step so the polled server index maps onto it.
+	 */
+	private suspend fun enqueueOnServer(songs: List<QueueSong>, isUserAction: Boolean) {
+		if (songs.isEmpty()) return
+		val queue = queueRepository.state.value
+		val wasEmpty = queue.size == 0
+		val merged = queue.songs + songs
+		queueRepository.replace(merged.map { it.id }, merged)
+
+		val failure = runCatching {
+			if (wasEmpty) {
+				pushQueueToServer(songs, 0)
+			} else {
+				applyJukeboxStatus(jukeboxClient.add(songs.map { it.id }))
+			}
+		}.exceptionOrNull()
+		if (failure != null) setJukeboxError(failure.message ?: "Could not add to the server queue")
+		if (isUserAction) markQueueModified(true)
+	}
+
+	private fun startJukeboxPolling() {
+		jukeboxPollJob?.cancel()
+		jukeboxPollJob = scope.launch {
+			while (isServerOutput) {
+				runCatching { jukeboxClient.status() }
+					.onSuccess { applyJukeboxStatus(it) }
+					.onFailure { setJukeboxError(it.message ?: "Lost contact with the server's player") }
+				delay(2.seconds)
+			}
+		}
+	}
+
+	private fun stopJukeboxPolling() {
+		jukeboxPollJob?.cancel()
+		jukeboxPollJob = null
+	}
+
+	/** Hand the current queue over to the server's audio output. */
+	fun useServerOutput() = launch {
+		val state = _uiState.value
+		val queue = queueRepository.state.value
+		if (queue.size == 0) {
+			setJukeboxError("Nothing in the queue to play on the server")
+			return@launch
+		}
+		if (queue.songs.any { it.id.startsWith("radio_") }) {
+			setJukeboxError("Radio streams cannot be played on the server")
+			return@launch
+		}
+		if (!jukeboxClient.isConfigured) {
+			setJukeboxError("This account cannot control the server's player")
+			return@launch
+		}
+
+		val index = state.currentIndex.coerceAtLeast(0)
+		val offsetSeconds = state.currentSong?.let { song ->
+			(state.progress * song.duration.inWholeMilliseconds / 1000L).toInt()
+		} ?: 0
+
+		controller?.pause()
+		_uiState.update {
+			it.copy(output = PlaybackOutput.Server, isLoading = true, jukeboxError = null)
+		}
+
+		val failure = runCatching {
+			pushQueueToServer(queue.songs, index, offsetSeconds)
+		}.exceptionOrNull()
+		if (failure != null) {
+			Logger.w("MediaPlayer", "Jukebox unavailable: ${failure.message}")
+			_uiState.update {
+				it.copy(
+					output = PlaybackOutput.Phone,
+					isLoading = false,
+					jukeboxError = failure.message ?: "Could not start server playback"
+				)
+			}
+			return@launch
+		}
+		startJukeboxPolling()
+	}
+
+	/** Take playback back on this device, stopping the server's player. */
+	fun usePhoneOutput() = launch {
+		if (!isServerOutput) return@launch
+		stopJukeboxPolling()
+		runCatching {
+			jukeboxClient.stop()
+			jukeboxClient.clear()
+		}
+		_uiState.update {
+			it.copy(
+				output = PlaybackOutput.Phone,
+				isPaused = true,
+				isLoading = false,
+				jukeboxError = null
+			)
+		}
 	}
 
 	private val controllerFuture by lazy {
@@ -164,6 +325,20 @@ class PlayerRepository(
 
 		val index = startIndex.coerceIn(0, songs.size - 1)
 		val seed = songs[index]
+
+		if (isServerOutput) {
+			launch {
+				queueRepository.replace(songs.map { it.id }, songs)
+				val failure = runCatching { pushQueueToServer(songs, index) }.exceptionOrNull()
+				if (failure != null) {
+					setJukeboxError(failure.message ?: "Could not start server playback")
+				} else {
+					markQueueModified(false)
+				}
+			}
+			return
+		}
+
 		// the lazy seed-then-prepend flow makes the media session see an
 		// inconsistent timeline while a cast player is attached, so batch it
 		if (castController.isCasting) {
@@ -206,10 +381,22 @@ class PlayerRepository(
 
 	fun playNowImmediate(song: QueueSong, force: Boolean = false): Long {
 		if (!force && shouldConfirmQueueReplace()) return -1L
+		if (isServerOutput) {
+			launch {
+				queueRepository.replace(listOf(song.id), listOf(song))
+				val failure = runCatching {
+					pushQueueToServer(listOf(song), 0)
+				}.exceptionOrNull()
+				if (failure != null) setJukeboxError(failure.message ?: "Could not start server playback")
+			}
+			return ++queueLoadGeneration
+		}
 		return startImmediate(song)
 	}
 
 	fun completeLazyQueue(token: Long, songs: List<QueueSong>, seedId: String) = launch {
+		// the whole queue went to the server in one call already
+		if (isServerOutput) return@launch
 		if (token != queueLoadGeneration) return@launch
 
 		val seedIndex = songs.indexOfFirst { it.id == seedId }
@@ -268,11 +455,32 @@ class PlayerRepository(
 		}
 
 	fun togglePlay() {
+		if (isServerOutput) {
+			launch { toggleJukeboxPlay() }
+			return
+		}
 		if (!uiState.value.isPaused) {
 			pause()
 		} else {
 			resume()
 		}
+	}
+
+	private suspend fun toggleJukeboxPlay() {
+		val wasPlaying = !_uiState.value.isPaused
+		runCatching {
+			if (wasPlaying) jukeboxClient.stop() else jukeboxClient.start()
+		}.onSuccess { applyJukeboxStatus(it) }
+			.onFailure { setJukeboxError(it.message ?: "Could not reach the server's player") }
+	}
+
+	/** Move the server's playlist cursor by [delta] tracks, clamped to it. */
+	private suspend fun skipOnServer(delta: Int) {
+		val queue = queueRepository.state.value
+		val current = _uiState.value.currentIndex
+		val target = (current + delta).coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+		runCatching { applyJukeboxStatus(jukeboxClient.skip(target)) }
+			.onFailure { setJukeboxError(it.message ?: "Could not skip on the server") }
 	}
 
 	fun checkAndAutoFillQueue() {
@@ -483,6 +691,11 @@ class PlayerRepository(
 	}
 
 	fun addToQueueSingle(song: QueueSong, notify: Boolean = true) = launch {
+		if (isServerOutput) {
+			enqueueOnServer(listOf(song), isUserAction = true)
+			if (notify) notifier.addedToQueue()
+			return@launch
+		}
 		controller?.addMediaItem(song.toMediaItem(application))
 		markQueueModified(true)
 		if (notify) notifier.addedToQueue()
@@ -509,6 +722,11 @@ class PlayerRepository(
 		notify: Boolean,
 		isUserAction: Boolean = true
 	) {
+		if (isServerOutput) {
+			enqueueOnServer(songs, isUserAction)
+			if (notify) notifier.addedToQueue()
+			return
+		}
 		val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem(application) } }
 		queueRepository.rememberSongs(songs)
 		controller?.addMediaItems(items)
@@ -518,6 +736,28 @@ class PlayerRepository(
 
 	fun removeFromQueue(index: Int) = launch {
 		val normalIndex = queueRepository.state.value.normalIndex(index)
+		if (isServerOutput) {
+			val queue = queueRepository.state.value
+			val remaining = queue.songs.filterIndexed { position, _ -> position != normalIndex }
+			queueRepository.replace(remaining.map { it.id }, remaining)
+			val current = _uiState.value.currentIndex
+			val target = when {
+				current > normalIndex -> current - 1
+				current == normalIndex -> current
+				else -> current
+			}
+			val failure = runCatching {
+				if (remaining.isEmpty()) {
+					jukeboxClient.clear()
+					_uiState.update { it.copy(currentSong = null, currentIndex = -1, isPaused = true) }
+				} else {
+					pushQueueToServer(remaining, target.coerceAtLeast(0))
+				}
+			}.exceptionOrNull()
+			if (failure != null) setJukeboxError(failure.message ?: "Could not edit the server queue")
+			markQueueModified(true)
+			return@launch
+		}
 		val player = controller
 		player?.removeMediaItem(normalIndex)
 		markQueueModified(true)
@@ -530,6 +770,20 @@ class PlayerRepository(
 			toIndex !in 0 until queue.size
 		) return@launch
 
+		if (isServerOutput) {
+			// jukeboxControl has no move, so resend the reordered playlist
+			val reordered = queue.songs.toMutableList().apply {
+				add(toIndex, removeAt(fromIndex))
+			}
+			queueRepository.replace(reordered.map { it.id }, reordered)
+			val failure = runCatching {
+				pushQueueToServer(reordered, _uiState.value.currentIndex.coerceAtLeast(0))
+			}.exceptionOrNull()
+			if (failure != null) setJukeboxError(failure.message ?: "Could not reorder the server queue")
+			markQueueModified(true)
+			return@launch
+		}
+
 		if (queue.isShuffled) {
 			queueRepository.moveDisplay(fromIndex, toIndex)
 			controllerHandler?.pushOrder(queueRepository.state.value.shuffleOrder)
@@ -540,6 +794,15 @@ class PlayerRepository(
 	}
 
 	fun clearQueue() = launch {
+		if (isServerOutput) {
+			runCatching { jukeboxClient.clear() }
+			queueRepository.clear()
+			_uiState.update {
+				it.copy(currentSong = null, currentIndex = -1, progress = 0f, isPaused = true)
+			}
+			markQueueModified(false)
+			return@launch
+		}
 		queueLoadGeneration++
 		isQueueLoading = false
 		val currentState = uiState.value
@@ -630,6 +893,11 @@ class PlayerRepository(
 	 * if the provided index doesn't differ from the current index
 	 */
 	fun playAt(index: Int, restart: Boolean = false) = launch {
+		if (isServerOutput) {
+			runCatching { applyJukeboxStatus(jukeboxClient.skip(index)) }
+				.onFailure { setJukeboxError(it.message ?: "Could not skip on the server") }
+			return@launch
+		}
 		val controller = controller ?: return@launch
 		if (controller.currentMediaItemIndex == index && !restart) return@launch
 
@@ -887,10 +1155,22 @@ class PlayerRepository(
 	}
 
 	fun pause() = launch {
+		if (isServerOutput) {
+			runCatching { jukeboxClient.stop() }
+				.onSuccess { applyJukeboxStatus(it) }
+				.onFailure { setJukeboxError(it.message ?: "Could not pause the server") }
+			return@launch
+		}
 		controller?.pause()
 	}
 
 	fun resume() = launch {
+		if (isServerOutput) {
+			runCatching { jukeboxClient.start() }
+				.onSuccess { applyJukeboxStatus(it) }
+				.onFailure { setJukeboxError(it.message ?: "Could not resume the server") }
+			return@launch
+		}
 		val controller = controller ?: return@launch
 
 		if (controller.playbackState == Player.STATE_ENDED) {
@@ -900,6 +1180,10 @@ class PlayerRepository(
 	}
 
 	fun next() = launch {
+		if (isServerOutput) {
+			skipOnServer(1)
+			return@launch
+		}
 		val controller = controller ?: return@launch
 		// under shuffle the timeline can't tell that this item still has successors
 		if (controller.hasNextMediaItem() || controller.shuffleModeEnabled) {
@@ -910,6 +1194,10 @@ class PlayerRepository(
 	}
 
 	fun previous() = launch {
+		if (isServerOutput) {
+			skipOnServer(-1)
+			return@launch
+		}
 		val controller = controller ?: return@launch
 		if (controller.currentPosition > 3000) {
 			controller.seekTo(0)
@@ -922,6 +1210,10 @@ class PlayerRepository(
 	}
 
 	fun toggleShuffle() = launch {
+		if (isServerOutput) {
+			setJukeboxError("Shuffle is not available while playing on the server")
+			return@launch
+		}
 		val player = controller ?: return@launch
 		val enabled = !player.shuffleModeEnabled
 		queueRepository.setShuffleEnabled(enabled)
@@ -942,6 +1234,10 @@ class PlayerRepository(
 	}
 
 	fun toggleRepeat() = launch {
+		if (isServerOutput) {
+			setJukeboxError("Repeat is not available while playing on the server")
+			return@launch
+		}
 		val controller = controller ?: return@launch
 
 		controller.repeatMode = when (controller.repeatMode) {
@@ -952,11 +1248,27 @@ class PlayerRepository(
 	}
 
 	fun seek(normalized: Float) = launch {
+		if (isServerOutput) {
+			val durationMs = _uiState.value.currentSong?.duration?.inWholeMilliseconds ?: 0L
+			seekOnServer((normalized.coerceIn(0f, 1f) * durationMs).toLong())
+			return@launch
+		}
 		controllerHandler?.seek(normalized)
 	}
 
 	fun seek(positionMs: Long) = launch {
+		if (isServerOutput) {
+			seekOnServer(positionMs)
+			return@launch
+		}
 		controllerHandler?.seek(positionMs)
+	}
+
+	private suspend fun seekOnServer(positionMs: Long) {
+		val index = _uiState.value.currentIndex.coerceAtLeast(0)
+		val offsetSeconds = (positionMs / 1000L).toInt().coerceAtLeast(0)
+		runCatching { applyJukeboxStatus(jukeboxClient.skip(index, offsetSeconds)) }
+			.onFailure { setJukeboxError(it.message ?: "Could not seek on the server") }
 	}
 
 	fun setPlaybackSpeed(value: Float) = launch {

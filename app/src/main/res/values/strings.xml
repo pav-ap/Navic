@@ -356,6 +356,13 @@
 	<string name="option_disable_rpc_when_power_saving">Disable on power saving mode</string>
 
 	<string name="option_playback_speed">Playback speed</string>
+	<string name="action_play_on_server">Play on server</string>
+	<string name="action_play_on_phone">Play on phone</string>
+	<string name="info_playing_on_server">Playing on server</string>
+	<string name="notice_jukebox_failed">Could not start server playback</string>
+	<string name="notice_jukebox_radio_unsupported">Server playback does not support radio streams</string>
+	<string name="notice_jukebox_shuffle_unsupported">Shuffle is not available while playing on the server</string>
+	<string name="notice_jukebox_repeat_unsupported">Repeat is not available while playing on the server</string>
 	<string name="option_preserve_pitch">Preserve pitch</string>
 
 	<string name="option_now_playing_toolbar_position">Toolbar position</string>

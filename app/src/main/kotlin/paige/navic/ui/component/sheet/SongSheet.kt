@@ -46,11 +46,13 @@ import paige.navic.domain.manager.session.supportsRatings
 import paige.navic.domain.model.DomainExplicitStatus
 import paige.navic.domain.model.DomainSong
 import paige.navic.icons.Icons
+import paige.navic.icons.filled.Headphones
 import paige.navic.icons.filled.Star
 import paige.navic.icons.outlined.Album
 import paige.navic.icons.outlined.Artist
 import paige.navic.icons.outlined.Bedtime
 import paige.navic.icons.outlined.Close
+import paige.navic.icons.outlined.Radio
 import paige.navic.icons.outlined.Delete
 import paige.navic.icons.outlined.Download
 import paige.navic.icons.outlined.DownloadOff
@@ -99,6 +101,9 @@ fun SongSheet(
 	onSleepTimer: (() -> Unit)? = null,
 	showPlaybackSpeed: Boolean = false,
 	onPlaybackSpeed: (() -> Unit)? = null,
+	showOutputToggle: Boolean = false,
+	serverOutputActive: Boolean = false,
+	onToggleServerOutput: (() -> Unit)? = null,
 	useSongTheme: Boolean = true
 ) {
 	val preferenceManager = koinInject<PreferenceManager>()
@@ -347,6 +352,25 @@ fun SongSheet(
 						label = stringResource(R.string.option_playback_speed),
 						onDismissRequest = onDismissRequest,
 						onClick = dropUnlessResumed { onPlaybackSpeed?.invoke() },
+						dismissOnClick = false
+					)
+				}
+
+				if (showOutputToggle && onToggleServerOutput != null) {
+					SheetActionItem(
+						icon = if (serverOutputActive) Icons.Filled.Headphones else Icons.Outlined.Radio,
+						label = stringResource(
+							if (serverOutputActive) {
+								R.string.action_play_on_phone
+							} else {
+								R.string.action_play_on_server
+							}
+						),
+						onDismissRequest = onDismissRequest,
+						onClick = {
+							onDismissRequest()
+							onToggleServerOutput()
+						},
 						dismissOnClick = false
 					)
 				}
